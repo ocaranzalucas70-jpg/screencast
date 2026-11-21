@@ -1,6 +1,5 @@
 package com.screencast.app
 
-import android.app.Activity
 import android.content.Intent
 import android.media.projection.MediaProjectionManager
 import android.os.Bundle
@@ -9,27 +8,26 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import android.view.Gravity
 import android.graphics.Color
+import androidx.activity.ComponentActivity
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.ContextCompat
 
-class MainActivity : Activity() {
+class MainActivity : ComponentActivity() {
 
     private lateinit var projectionManager: MediaProjectionManager
 
     private val projectionLauncher =
         registerForActivityResult(
-            android.app.ActivityResultContracts.StartActivityForResult()
+            ActivityResultContracts.StartActivityForResult()
         ) { result ->
 
-            if (result.resultCode == Activity.RESULT_OK && result.data != null) {
-
-                val serviceIntent = Intent(
-                    this,
-                    ScreenCaptureService::class.java
-                ).apply {
+            if (result.resultCode == RESULT_OK && result.data != null) {
+                val intent = Intent(this, ScreenCaptureService::class.java).apply {
                     putExtra("resultCode", result.resultCode)
                     putExtra("data", result.data)
                 }
 
-                startForegroundService(serviceIntent)
+                ContextCompat.startForegroundService(this, intent)
             }
         }
 
@@ -72,9 +70,7 @@ class MainActivity : Activity() {
         val stopButton = Button(this).apply {
             text = "DETENER TRANSMISIÓN"
             setOnClickListener {
-                stopService(
-                    Intent(this@MainActivity, ScreenCaptureService::class.java)
-                )
+                stopService(Intent(this@MainActivity, ScreenCaptureService::class.java))
             }
         }
 
