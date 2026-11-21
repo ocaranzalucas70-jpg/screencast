@@ -65,13 +65,13 @@ export class Room extends DurableObject {
     const client = pair[0];
     const server = pair[1];
 
-    server.accept();
-
     if (existingPeers.length >= 2) {
+      server.accept();
+
       server.send(JSON.stringify({
         type: "room-full"
       }));
-
+      
       server.close(1008, "Sala completa");
 
       return new Response(null, {
