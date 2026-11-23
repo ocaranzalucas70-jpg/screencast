@@ -1,0 +1,95 @@
+
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="theme-color" content="#07111f">
+
+    <title>ScreenCast</title>
+
+    <link rel="stylesheet" href="css/style.css">
+    <link rel="icon" href="assets/logo.png">
+
+    <script src="js/app.js" defer></script>
+</head>
+
+<body>
+
+    <header class="header">
+        <div class="brand">
+            <img src="assets/logo.png" alt="ScreenCast">
+            <h1>ScreenCast</h1>
+        </div>
+
+        <span class="status" id="serverStatus">
+            Comprobando servidor...
+        </span>
+    </header>
+
+    <main class="container">
+
+        <section class="hero">
+            <h2>Conectá tus dispositivos</h2>
+            <p>Compartí contenido y controlá tu televisión desde el teléfono.</p>
+        </section>
+
+        <section class="connection-card">
+            <h2>Conectar a una sala</h2>
+
+            <label for="roomCode">Código de sala</label>
+
+            <input
+                type="text"
+                id="roomCode"
+                placeholder="Ej. 123456"
+                maxlength="6"
+                inputmode="numeric"
+                autocomplete="off"
+            >
+
+            <button id="connectButton">
+                Conectar
+            </button>
+
+            <p id="connectionMessage">
+                Esperando conexión...
+            </p>
+        </section>
+
+        <section class="features">
+
+            <a href="smartv.html" class="feature">
+                <span>📺</span>
+                <h3>Smart TV</h3>
+                <p>Reproductor IPTV para televisión.</p>
+            </a>
+
+            <div class="feature">
+                <span>📡</span>
+                <h3>Transmitir pantalla</h3>
+                <p>Compartí la pantalla de tu dispositivo.</p>
+            </div>
+
+            <div class="feature">
+                <span>🎬</span>
+                <h3>Multimedia</h3>
+                <p>Películas, videos, música y fotos.</p>
+            </div>
+
+            <div class="feature">
+                <span>🎮</span>
+                <h3>Control remoto</h3>
+                <p>Controlá la reproducción desde tu teléfono.</p>
+            </div>
+
+        </section>
+
+    </main>
+
+    <footer>
+        <p>ScreenCast · Conectividad multimedia</p>
+    </footer>
+
+</body>
+</html>

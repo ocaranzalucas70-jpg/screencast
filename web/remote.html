@@ -1,0 +1,313 @@
+
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="theme-color" content="#07111f">
+
+<title>ScreenCast · Control remoto</title>
+
+<style>
+* {
+    box-sizing: border-box;
+}
+
+body {
+    margin: 0;
+    padding: 20px;
+    min-height: 100vh;
+    background: #07111f;
+    color: white;
+    font-family: Arial, sans-serif;
+}
+
+.container {
+    max-width: 420px;
+    margin: auto;
+}
+
+h1 {
+    text-align: center;
+    font-size: 25px;
+}
+
+.status {
+    text-align: center;
+    color: #a9b9ce;
+    margin: 12px 0;
+}
+
+.connection {
+    display: flex;
+    gap: 8px;
+    margin: 20px 0;
+}
+
+input {
+    min-width: 0;
+    flex: 1;
+    padding: 13px;
+    border: 1px solid #34445d;
+    border-radius: 8px;
+    background: #101e32;
+    color: white;
+    font-size: 16px;
+}
+
+button {
+    border: 0;
+    border-radius: 10px;
+    background: #18304d;
+    color: white;
+    padding: 14px;
+    font-size: 16px;
+    cursor: pointer;
+}
+
+button:active {
+    background: #2875bd;
+    transform: scale(.96);
+}
+
+.connect {
+    background: #1479d1;
+    font-weight: bold;
+}
+
+.section {
+    margin-top: 22px;
+}
+
+.section h2 {
+    font-size: 15px;
+    color: #9fb6d2;
+    text-align: center;
+    margin-bottom: 12px;
+}
+
+.grid {
+    display: grid;
+    gap: 9px;
+    grid-template-columns: repeat(3, 1fr);
+}
+
+.grid button {
+    min-height: 53px;
+}
+
+.navigation {
+    width: 230px;
+    margin: auto;
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 8px;
+}
+
+.navigation button {
+    min-height: 60px;
+    font-size: 22px;
+}
+
+.navigation .ok {
+    background: #176cb0;
+    font-size: 16px;
+    font-weight: bold;
+}
+
+.empty {
+    visibility: hidden;
+}
+
+.numbers button {
+    font-size: 20px;
+}
+
+.media {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 8px;
+}
+
+.media button {
+    min-height: 58px;
+}
+
+.footer {
+    text-align: center;
+    color: #7288a4;
+    font-size: 12px;
+    margin-top: 25px;
+}
+</style>
+</head>
+
+<body>
+
+<div class="container">
+
+    <h1>ScreenCast</h1>
+    <div class="status" id="connectionStatus">
+        Desconectado
+    </div>
+
+    <div class="connection">
+        <input
+            id="roomCode"
+            type="text"
+            inputmode="numeric"
+            maxlength="6"
+            placeholder="Código de sala"
+        >
+
+        <button class="connect" id="connectButton">
+            Conectar
+        </button>
+    </div>
+
+    <div class="section">
+        <h2>REPRODUCCIÓN</h2>
+
+        <div class="media">
+            <button data-command="REWIND">⏪</button>
+            <button data-command="PLAY">▶</button>
+            <button data-command="PAUSE">Ⅱ</button>
+            <button data-command="FORWARD">⏩</button>
+            <button data-command="STOP">■</button>
+            <button data-command="MUTE">🔇</button>
+            <button data-command="EXIT">Salir</button>
+        </div>
+    </div>
+
+    <div class="section">
+        <h2>NAVEGACIÓN</h2>
+
+        <div class="navigation">
+            <button class="empty"></button>
+            <button data-command="UP">▲</button>
+            <button class="empty"></button>
+
+            <button data-command="LEFT">◀</button>
+            <button class="ok" data-command="OK">OK</button>
+            <button data-command="RIGHT">▶</button>
+
+            <button class="empty"></button>
+            <button data-command="DOWN">▼</button>
+            <button class="empty"></button>
+        </div>
+    </div>
+
+    <div class="section">
+        <h2>CANALES</h2>
+
+        <div class="grid">
+            <button data-command="CH_DOWN">CH −</button>
+            <button data-command="CH_UP">CH +</button>
+            <button data-command="MUTE">MUTE</button>
+        </div>
+    </div>
+
+    <div class="section">
+        <h2>VOLUMEN</h2>
+
+        <div class="grid">
+            <button data-command="VOL_DOWN">VOL −</button>
+            <button data-command="MUTE">MUTE</button>
+            <button data-command="VOL_UP">VOL +</button>
+        </div>
+    </div>
+
+    <div class="section">
+        <h2>NÚMEROS</h2>
+
+        <div class="grid numbers">
+            <button data-number="1">1</button>
+            <button data-number="2">2</button>
+            <button data-number="3">3</button>
+
+            <button data-number="4">4</button>
+            <button data-number="5">5</button>
+            <button data-number="6">6</button>
+
+            <button data-number="7">7</button>
+            <button data-number="8">8</button>
+            <button data-number="9">9</button>
+
+            <button class="empty"></button>
+            <button data-number="0">0</button>
+            <button class="empty"></button>
+        </div>
+    </div>
+
+    <div class="footer">
+        Control remoto ScreenCast
+    </div>
+
+</div>
+
+<script src="js/connection.js"></script>
+
+<script>
+"use strict";
+
+const roomInput = document.getElementById("roomCode");
+const statusElement = document.getElementById("connectionStatus");
+const connectButton = document.getElementById("connectButton");
+
+const connection = new ScreenCastConnection({
+    onStatus(message) {
+        statusElement.textContent = message;
+    },
+
+    onConnected() {
+        statusElement.textContent = "Conectado a la sala";
+    },
+
+    onDisconnected() {
+        statusElement.textContent = "Conexión perdida";
+    }
+});
+
+connectButton.addEventListener("click", () => {
+    connection.connect(roomInput.value);
+});
+
+roomInput.addEventListener("input", () => {
+    roomInput.value = roomInput.value.replace(/\D/g, "").slice(0, 6);
+});
+
+roomInput.addEventListener("keydown", event => {
+    if (event.key === "Enter") {
+        connection.connect(roomInput.value);
+    }
+});
+
+function enviarComando(command) {
+    if (!connection.isConnected()) {
+        statusElement.textContent = "Conectá primero la TV";
+        return;
+    }
+
+    connection.sendCommand(command);
+}
+
+document.querySelectorAll("[data-command]").forEach(button => {
+    button.addEventListener("click", () => {
+        enviarComando(button.dataset.command);
+    });
+});
+
+document.querySelectorAll("[data-number]").forEach(button => {
+    button.addEventListener("click", () => {
+        enviarComando("NUMBER_" + button.dataset.number);
+    });
+});
+
+window.addEventListener("beforeunload", () => {
+    connection.destroy();
+});
+</script>
+
+</body>
+</html>
+

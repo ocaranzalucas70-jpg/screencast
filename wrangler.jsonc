@@ -1,7 +1,8 @@
 {
   "name": "screen-cast",
   "main": "worker.js",
-  "compatibility_date": "2026-11-21",
+  "compatibility_date": "2025-01-01",
+
   "durable_objects": {
     "bindings": [
       {
@@ -10,10 +11,11 @@
       }
     ]
   },
-  "exports": {
-    "Room": {
-      "type": "durable-object",
-      "storage": "sqlite"
+
+  "migrations": [
+    {
+      "tag": "v1",
+      "new_sqlite_classes": ["Room"]
     }
-  }
+  ]
 }

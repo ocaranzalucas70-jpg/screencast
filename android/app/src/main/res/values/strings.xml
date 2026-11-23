@@ -1,5 +1,51 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+
+    <!-- Nombre de la aplicación -->
     <string name="app_name">ScreenCast</string>
-    <string name="app_description">Transmití tu pantalla a una TV</string>
+
+    <!-- Menú principal -->
+    <string name="screen_title">ScreenCast</string>
+    <string name="screen_mirroring">Transmitir pantalla</string>
+    <string name="stop_mirroring">Detener transmisión</string>
+    <string name="iptv">IPTV</string>
+    <string name="media">Películas y videos</string>
+    <string name="music">Música</string>
+    <string name="photos">Fotos</string>
+    <string name="remote">Control remoto</string>
+    <string name="settings">Configuración</string>
+
+    <!-- Conexión -->
+    <string name="connect">Conectar</string>
+    <string name="disconnect">Desconectar</string>
+    <string name="room_code">Código de sala</string>
+    <string name="connection_status">Estado de conexión</string>
+    <string name="server_online">Servidor conectado</string>
+    <string name="server_offline">Servidor desconectado</string>
+
+    <!-- Control remoto -->
+    <string name="channel_up">CH+</string>
+    <string name="channel_down">CH-</string>
+    <string name="volume_up">VOL+</string>
+    <string name="volume_down">VOL-</string>
+    <string name="mute">Silenciar</string>
+    <string name="play">Reproducir</string>
+    <string name="pause">Pausar</string>
+    <string name="open_guide">Guía de canales</string>
+
+    <!-- Multimedia -->
+    <string name="select_file">Seleccionar archivo</string>
+    <string name="no_file_selected">No hay ningún archivo seleccionado</string>
+    <string name="playback_error">No se pudo reproducir el archivo</string>
+
+    <!-- Mensajes -->
+    <string name="permission_required">Se necesita permiso para transmitir la pantalla</string>
+    <string name="connecting">Conectando...</string>
+    <string name="connection_error">Error de conexión</string>
+    <string name="operation_success">Operación realizada correctamente</string>
+
+    <!-- Notificación -->
+    <string name="capture_notification_title">ScreenCast está transmitiendo</string>
+    <string name="capture_notification_text">La transmisión de pantalla está activa</string>
+
 </resources>

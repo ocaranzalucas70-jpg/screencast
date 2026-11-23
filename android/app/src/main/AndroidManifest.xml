@@ -1,22 +1,40 @@
+
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
+    <!-- Conexión a Internet -->
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
+
+    <!-- Transmisión de pantalla -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION" />
+
+    <!-- Mantener conexión activa -->
     <uses-permission android:name="android.permission.WAKE_LOCK" />
+
+    <!-- Notificaciones -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+
+    <!-- Archivos multimedia -->
+    <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />
+    <uses-permission android:name="android.permission.READ_MEDIA_VIDEO" />
+    <uses-permission android:name="android.permission.READ_MEDIA_AUDIO" />
 
     <application
         android:allowBackup="true"
         android:label="ScreenCast"
-        android:theme="@android:style/Theme.Material.Light.NoActionBar"
-        android:supportsRtl="true">
+        android:icon="@mipmap/ic_launcher"
+        android:roundIcon="@mipmap/ic_launcher_round"
+        android:supportsRtl="true"
+        android:theme="@style/Theme.AppCompat.Light.NoActionBar"
+        android:usesCleartextTraffic="false">
 
+        <!-- Pantalla principal -->
         <activity
             android:name=".MainActivity"
-            android:exported="true"
-            android:configChanges="orientation|screenSize|keyboardHidden">
+            android:exported="true">
 
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
@@ -25,6 +43,37 @@
 
         </activity>
 
+        <!-- IPTV -->
+        <activity
+            android:name=".IPTVActivity"
+            android:exported="false" />
+
+        <!-- Archivos y videos -->
+        <activity
+            android:name=".MediaActivity"
+            android:exported="false" />
+
+        <!-- Música -->
+        <activity
+            android:name=".MusicActivity"
+            android:exported="false" />
+
+        <!-- Fotografías -->
+        <activity
+            android:name=".PhotosActivity"
+            android:exported="false" />
+
+        <!-- Control remoto -->
+        <activity
+            android:name=".RemoteActivity"
+            android:exported="false" />
+
+        <!-- Configuración -->
+        <activity
+            android:name=".SettingsActivity"
+            android:exported="false" />
+
+        <!-- Servicio de transmisión -->
         <service
             android:name=".ScreenCaptureService"
             android:exported="false"

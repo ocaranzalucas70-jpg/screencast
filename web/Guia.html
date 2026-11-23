@@ -1,0 +1,228 @@
+
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="theme-color" content="#07111f">
+
+<title>ScreenCast · Guía IPTV</title>
+
+<link rel="stylesheet" href="css/style.css">
+
+<style>
+* {
+    box-sizing: border-box;
+}
+
+body {
+    margin: 0;
+    padding: 18px;
+    background: #07111f;
+    color: #fff;
+    font-family: Arial, sans-serif;
+}
+
+.container {
+    max-width: 850px;
+    margin: auto;
+}
+
+h1, h2 {
+    text-align: center;
+}
+
+.panel {
+    background: #101e32;
+    border: 1px solid #263b57;
+    border-radius: 13px;
+    padding: 16px;
+    margin: 15px 0;
+}
+
+input, select {
+    width: 100%;
+    padding: 13px;
+    margin: 6px 0;
+    border: 1px solid #34445d;
+    border-radius: 8px;
+    background: #07182c;
+    color: white;
+}
+
+button {
+    padding: 12px;
+    border: 0;
+    border-radius: 8px;
+    background: #176cb0;
+    color: white;
+    cursor: pointer;
+}
+
+button:active {
+    opacity: .75;
+}
+
+.actions {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 9px;
+    margin-top: 10px;
+}
+
+.channels {
+    display: grid;
+    gap: 8px;
+    margin-top: 12px;
+}
+
+.iptv-channel {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    width: 100%;
+    text-align: left;
+    background: #182b43;
+    border: 1px solid #2b405b;
+}
+
+.iptv-channel img {
+    width: 38px;
+    height: 38px;
+    object-fit: contain;
+}
+
+.iptv-channel-name {
+    flex: 1;
+}
+
+.iptv-channel-category {
+    color: #a9bed5;
+}
+
+.iptv-channel.active {
+    border: 2px solid #31a4ff;
+    background: #183b60;
+}
+
+.status {
+    color: #a9bed5;
+    text-align: center;
+    overflow-wrap: anywhere;
+}
+
+@media (max-width: 420px) {
+    body {
+        padding: 10px;
+    }
+}
+</style>
+</head>
+
+<body>
+
+<div class="container">
+
+    <h1>ScreenCast</h1>
+    <p class="status">Guía y reproductor IPTV</p>
+
+    <section class="panel">
+        <h2>Conexión con Smart TV</h2>
+
+        <input
+            id="roomCode"
+            type="text"
+            inputmode="numeric"
+            maxlength="6"
+            placeholder="Código de sala de 6 números"
+        >
+
+        <div class="actions">
+            <button id="connectButton">Conectar TV</button>
+            <button id="disconnectButton">Desconectar</button>
+        </div>
+
+        <p class="status" id="connectionStatus">
+            Desconectado
+        </p>
+    </section>
+
+    <section class="panel">
+        <h2>Cargar lista IPTV</h2>
+
+        <input
+            id="listUrl"
+            type="url"
+            placeholder="Enlace M3U, M3U8 o JSON"
+        >
+
+        <button id="loadUrlButton" style="width:100%">
+            Cargar desde enlace
+        </button>
+
+        <p class="status">O seleccioná un archivo del teléfono</p>
+
+        <input
+            id="listFile"
+            type="file"
+            accept=".m3u,.m3u8,.json,.txt"
+        >
+
+        <p class="status" id="guideStatus">
+            Esperando una lista IPTV
+        </p>
+    </section>
+
+    <section class="panel">
+        <h2>Reproducción</h2>
+
+        <p class="status">
+            Canal actual:
+            <strong id="currentChannel">Ninguno</strong>
+        </p>
+
+        <div class="actions">
+            <button id="playButton">▶ Reproducir</button>
+            <button id="pauseButton">Ⅱ Pausar</button>
+            <button id="stopButton">■ Detener</button>
+            <button id="muteButton">🔇 Silencio</button>
+            <button id="volumeUp">VOL +</button>
+            <button id="volumeDown">VOL −</button>
+            <button id="previousChannel">CH −</button>
+            <button id="nextChannel">CH +</button>
+        </div>
+    </section>
+
+    <section class="panel">
+        <h2>Guía de canales</h2>
+
+        <input
+            id="iptvSearch"
+            type="search"
+            placeholder="Buscar canal..."
+        >
+
+        <select id="iptvCategory">
+            <option value="">Todas las categorías</option>
+        </select>
+
+        <div id="iptvGuide" class="channels">
+            <p class="status">Todavía no hay canales cargados</p>
+        </div>
+    </section>
+
+    <p class="status">
+        ScreenCast · Control IPTV desde el teléfono
+    </p>
+
+</div>
+
+<script src="js/lists.js"></script>
+<script src="js/connection.js"></script>
+<script src="js/iptv.js"></script>
+<script src="js/guide.js"></script>
+<script src="js/app.js"></script>
+
+</body>
+</html>
+
