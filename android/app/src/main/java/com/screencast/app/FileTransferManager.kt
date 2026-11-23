@@ -131,6 +131,7 @@ object FileTransferManager {
             }
         }
     }
+ }
 
         val requestBody = MultipartBody.Builder()
             .setType(MultipartBody.FORM)
