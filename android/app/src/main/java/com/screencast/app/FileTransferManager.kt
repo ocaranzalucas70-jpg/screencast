@@ -111,20 +111,26 @@ object FileTransferManager {
 
         val body = object : RequestBody() {
 
-            override fun contentType(): MediaType? {
-                return mimeType.toMediaTypeOrNull()
-            }
+    override fun contentType(): MediaType? {
+        return null
+    }
 
-            override fun writeTo(sink: okio.BufferedSink) {
-                val input = context.contentResolver
-                    .openInputStream(uri)
-                    ?: throw IOException("No se pudo abrir el archivo")
+    override fun writeTo(sink: okio.BufferedSink) {
+        val input = context.contentResolver
+            .openInputStream(uri)
+            ?: throw IOException("No se pudo abrir el archivo")
 
-                input.use {
-                    sink.writeAll(it.source())
-                }
+        input.use {
+            val buffer = ByteArray(8192)
+            var bytesRead: Int
+
+            while (it.read(buffer).also { count ->
+                bytesRead = count
+            } != -1) {
+                sink.write(buffer, 0, bytesRead)
             }
         }
+    }
 
         val requestBody = MultipartBody.Builder()
             .setType(MultipartBody.FORM)
