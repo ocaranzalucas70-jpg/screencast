@@ -1,4 +1,3 @@
-
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
@@ -8,8 +7,8 @@
 
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION" />
-    <uses-permission android:name="android.permission.WAKE_LOCK" />
 
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
     <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />
@@ -36,54 +35,30 @@
 
         </activity>
 
-        <activity android:name=".IPTVActivity" android:exported="false" />
-        <activity android:name=".MediaActivity" android:exported="false" />
-        <activity android:name=".MusicActivity" android:exported="false" />
-        <activity android:name=".PhotosActivity" android:exported="false" />
-        <activity android:name=".RemoteActivity" android:exported="false" />
-        <activity android:name=".SettingsActivity" android:exported="false" />
-
-        <service
-            android:name=".ScreenCaptureService"
-            android:exported="false"
-            android:foregroundServiceType="mediaProjection" />
-
-    </application>
-
-</manifest>
-
-
-        <!-- IPTV -->
         <activity
             android:name=".IPTVActivity"
             android:exported="false" />
 
-        <!-- Archivos y videos -->
         <activity
             android:name=".MediaActivity"
             android:exported="false" />
 
-        <!-- Música -->
         <activity
             android:name=".MusicActivity"
             android:exported="false" />
 
-        <!-- Fotografías -->
         <activity
             android:name=".PhotosActivity"
             android:exported="false" />
 
-        <!-- Control remoto -->
         <activity
             android:name=".RemoteActivity"
             android:exported="false" />
 
-        <!-- Configuración -->
         <activity
             android:name=".SettingsActivity"
             android:exported="false" />
 
-        <!-- Servicio de transmisión -->
         <service
             android:name=".ScreenCaptureService"
             android:exported="false"
