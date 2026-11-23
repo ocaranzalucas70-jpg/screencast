@@ -173,4 +173,3 @@ object FileTransferManager {
         client.dispatcher.cancelAll()
     }
 }
-
