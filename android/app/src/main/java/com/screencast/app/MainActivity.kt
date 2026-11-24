@@ -63,6 +63,7 @@ class MainActivity : ComponentActivity() {
 
         createInterface()
         configureConnection()
+        handleDeepLink(intent)
     }
 
     private fun createInterface() {
@@ -197,6 +198,29 @@ class MainActivity : ComponentActivity() {
             }
         }
     }
+
+    
+private fun handleDeepLink(intent: Intent?) {
+    val uri = intent?.data ?: return
+
+    if (uri.scheme == "screencast" &&
+        uri.host == "connect"
+    ) {
+        val code = uri.getQueryParameter("room") ?: return
+
+        if (code.length == 6 && code.all { it.isDigit() }) {
+            roomInput.setText(code)
+            connectToTV()
+        }
+    }
+}
+
+override fun onNewIntent(intent: Intent) {
+    super.onNewIntent(intent)
+    setIntent(intent)
+    handleDeepLink(intent)
+}
+
 
     private fun connectToTV() {
 
