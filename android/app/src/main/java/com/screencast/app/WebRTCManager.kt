@@ -3,8 +3,13 @@ package com.screencast.app
 
 import android.content.Context
 import android.content.Intent
+import android.media.projection.MediaProjection
+import android.net.Uri
 import org.json.JSONObject
 import org.webrtc.*
+import java.io.OutputStream
+import java.nio.ByteBuffer
+import java.util.concurrent.ConcurrentLinkedQueue
 
 class WebRTCManager(
     private val context: Context,
@@ -23,8 +28,16 @@ class WebRTCManager(
     private var screenCapturer: VideoCapturer? = null
     private var surfaceTextureHelper: SurfaceTextureHelper? = null
 
+    private var dataChannel: DataChannel? = null
     private var initialized = false
     private var remoteDescriptionSet = false
+
+    private var receivingOutput: OutputStream? = null
+    private var receivingFileUri: Uri? = null
+    private var receivingFileName: String? = null
+
+    private val pendingCandidates =
+        ConcurrentLinkedQueue<IceCandidate>()
 
     private val iceServers = listOf(
         PeerConnection.IceServer
@@ -57,6 +70,10 @@ class WebRTCManager(
             .createPeerConnectionFactory()
 
         createPeerConnection()
+
+        if (isSender) {
+            createDataChannel()
+        }
 
         initialized = true
         onStatus("Motor WebRTC iniciado")
@@ -114,7 +131,10 @@ class WebRTCManager(
 
                 override fun onRemoveStream(stream: MediaStream) {}
 
-                override fun onDataChannel(channel: DataChannel) {}
+                override fun onDataChannel(channel: DataChannel) {
+                    dataChannel = channel
+                    configureDataChannel(channel)
+                }
 
                 override fun onRenegotiationNeeded() {}
 
@@ -130,7 +150,9 @@ class WebRTCManager(
                     }
                 }
 
-                override fun onTrack(transceiver: RtpTransceiver) {
+                override fun onTrack(
+                    transceiver: RtpTransceiver
+                ) {
                     val track = transceiver.receiver.track()
 
                     if (track is VideoTrack) {
@@ -150,6 +172,253 @@ class WebRTCManager(
         if (peerConnection == null) {
             onStatus("No se pudo crear PeerConnection")
         }
+    }
+
+    private fun createDataChannel() {
+        val pc = peerConnection ?: return
+
+        val init = DataChannel.Init().apply {
+            ordered = true
+        }
+
+        val channel = pc.createDataChannel("files", init)
+
+        if (channel == null) {
+            onStatus("No se pudo crear el canal de archivos")
+            return
+        }
+
+        dataChannel = channel
+        configureDataChannel(channel)
+    }
+
+    private fun configureDataChannel(channel: DataChannel) {
+
+        channel.registerObserver(
+            object : DataChannel.Observer {
+
+                override fun onBufferedAmountChange(
+                    previousAmount: Long
+                ) {}
+
+                override fun onStateChange() {
+                    onStatus("Canal de archivos: ${channel.state()}")
+                }
+
+                override fun onMessage(buffer: DataChannel.Buffer) {
+                    try {
+                        if (buffer.binary) {
+                            receiveFileChunk(buffer.data)
+                        } else {
+                            val bytes = ByteArray(buffer.data.remaining())
+                            buffer.data.get(bytes)
+
+                            val message = JSONObject(
+                                String(bytes, Charsets.UTF_8)
+                            )
+
+                            handleFileMessage(message)
+                        }
+                    } catch (e: Exception) {
+                        onStatus(
+                            "Error recibiendo archivo: ${e.message}"
+                        )
+                    }
+                }
+            }
+        )
+    }
+
+    private fun sendDataMessage(message: JSONObject): Boolean {
+        val channel = dataChannel ?: return false
+
+        if (channel.state() != DataChannel.State.OPEN) {
+            return false
+        }
+
+        val bytes = message.toString().toByteArray(Charsets.UTF_8)
+
+        return channel.send(
+            DataChannel.Buffer(
+                ByteBuffer.wrap(bytes),
+                false
+            )
+        )
+    }
+
+    fun sendFile(uri: Uri) {
+
+        val channel = dataChannel
+
+        if (channel == null ||
+            channel.state() != DataChannel.State.OPEN
+        ) {
+            onStatus("El canal de archivos no está conectado")
+            return
+        }
+
+        val info = FileTransferManager.getFileInfo(
+            context,
+            uri
+        )
+
+        if (info == null) {
+            onStatus("No se pudo leer el archivo")
+            return
+        }
+
+        Thread {
+            var input: java.io.InputStream? = null
+
+            try {
+                val start = JSONObject().apply {
+                    put("type", "file-start")
+                    put("name", info.name)
+                    put("mime", info.mimeType)
+                    put("size", info.size)
+                }
+
+                if (!sendDataMessage(start)) {
+                    onStatus("No se pudieron enviar los datos iniciales")
+                    return@Thread
+                }
+
+                input = FileTransferManager.openInput(context, uri)
+
+                if (input == null) {
+                    onStatus("No se pudo abrir el archivo")
+                    return@Thread
+                }
+
+                val chunkSize = 16 * 1024
+                val buffer = ByteArray(chunkSize)
+
+                while (true) {
+
+                    if (channel.state() != DataChannel.State.OPEN) {
+                        onStatus("Transferencia interrumpida")
+                        return@Thread
+                    }
+
+                    while (channel.bufferedAmount() > 256 * 1024) {
+                        if (channel.state() != DataChannel.State.OPEN) {
+                            onStatus("Conexión interrumpida")
+                            return@Thread
+                        }
+
+                        Thread.sleep(20)
+                    }
+
+                    val count = input.read(buffer)
+
+                    if (count == -1) break
+
+                    val chunk = buffer.copyOf(count)
+
+                    val sent = channel.send(
+                        DataChannel.Buffer(
+                            ByteBuffer.wrap(chunk),
+                            true
+                        )
+                    )
+
+                    if (!sent) {
+                        onStatus("Error enviando un bloque del archivo")
+                        return@Thread
+                    }
+                }
+
+                sendDataMessage(
+                    JSONObject().apply {
+                        put("type", "file-end")
+                    }
+                )
+
+                onStatus("Archivo enviado: ${info.name}")
+
+            } catch (e: Exception) {
+                onStatus("Error enviando archivo: ${e.message}")
+            } finally {
+                try {
+                    input?.close()
+                } catch (_: Exception) {}
+            }
+
+        }.start()
+    }
+
+    private fun handleFileMessage(message: JSONObject) {
+
+        when (message.optString("type")) {
+
+            "file-start" -> {
+                closeReceivingFile()
+
+                val name = message.optString("name", "archivo")
+                val mime = message.optString(
+                    "mime",
+                    "application/octet-stream"
+                )
+
+                val uri = StorageManager.createReceivedFile(
+                    context,
+                    name,
+                    mime
+                )
+
+                if (uri == null) {
+                    onStatus("No se pudo crear el archivo en ScreenCast")
+                    return
+                }
+
+                val output = StorageManager.openOutput(
+                    context,
+                    uri
+                )
+
+                if (output == null) {
+                    onStatus("No se pudo abrir el archivo para escribir")
+                    return
+                }
+
+                receivingFileUri = uri
+                receivingOutput = output
+                receivingFileName = name
+
+                onStatus("Recibiendo archivo: $name")
+            }
+
+            "file-end" -> {
+                val name = receivingFileName ?: "archivo"
+
+                closeReceivingFile()
+
+                onStatus("Archivo recibido: $name")
+            }
+        }
+    }
+
+    private fun receiveFileChunk(buffer: ByteBuffer) {
+
+        val output = receivingOutput ?: return
+
+        val bytes = ByteArray(buffer.remaining())
+        buffer.get(bytes)
+
+        synchronized(this) {
+            output.write(bytes)
+        }
+    }
+
+    private fun closeReceivingFile() {
+        try {
+            receivingOutput?.flush()
+            receivingOutput?.close()
+        } catch (_: Exception) {}
+
+        receivingOutput = null
+        receivingFileUri = null
+        receivingFileName = null
     }
 
     fun startScreenCapture(
@@ -288,7 +557,11 @@ class WebRTCManager(
                     message.optString("candidate")
                 )
 
-                peerConnection?.addIceCandidate(candidate)
+                if (remoteDescriptionSet) {
+                    peerConnection?.addIceCandidate(candidate)
+                } else {
+                    pendingCandidates.add(candidate)
+                }
             }
         }
     }
@@ -309,6 +582,11 @@ class WebRTCManager(
 
                 override fun onSetSuccess() {
                     remoteDescriptionSet = true
+
+                    while (true) {
+                        val candidate = pendingCandidates.poll() ?: break
+                        peerConnection?.addIceCandidate(candidate)
+                    }
 
                     if (type == SessionDescription.Type.OFFER) {
                         createAnswer()
@@ -383,12 +661,19 @@ class WebRTCManager(
 
     fun close() {
 
+        closeReceivingFile()
+
         try {
             screenCapturer?.stopCapture()
         } catch (_: Exception) {}
 
         screenCapturer?.dispose()
         screenCapturer = null
+
+        dataChannel?.unregisterObserver()
+        dataChannel?.close()
+        dataChannel?.dispose()
+        dataChannel = null
 
         videoTrack?.dispose()
         videoTrack = null
@@ -408,6 +693,7 @@ class WebRTCManager(
 
         eglBase.release()
 
+        pendingCandidates.clear()
         initialized = false
         remoteDescriptionSet = false
     }
