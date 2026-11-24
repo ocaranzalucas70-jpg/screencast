@@ -7,7 +7,11 @@ import android.os.Bundle
 import android.content.Intent
 import android.graphics.Color
 import android.view.Gravity
+import android.view.ViewGroup
+import android.view.inputmethod.InputType
+import android.text.InputFilter
 import android.widget.Button
+import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.activity.ComponentActivity
@@ -17,14 +21,17 @@ import androidx.core.content.ContextCompat
 class MainActivity : ComponentActivity() {
 
     private lateinit var projectionManager: MediaProjectionManager
+    private lateinit var roomInput: EditText
+    private lateinit var connectionStatus: TextView
 
     private val projectionLauncher =
         registerForActivityResult(
             ActivityResultContracts.StartActivityForResult()
         ) { result ->
 
-            if (result.resultCode == Activity.RESULT_OK && result.data != null) {
-
+            if (result.resultCode == Activity.RESULT_OK &&
+                result.data != null
+            ) {
                 val serviceIntent = Intent(
                     this,
                     ScreenCaptureService::class.java
@@ -55,6 +62,7 @@ class MainActivity : ComponentActivity() {
                     as MediaProjectionManager
 
         createInterface()
+        configureConnection()
     }
 
     private fun createInterface() {
@@ -62,7 +70,7 @@ class MainActivity : ComponentActivity() {
         val layout = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
-            setPadding(32, 40, 32, 40)
+            setPadding(32, 30, 32, 30)
             setBackgroundColor(Color.rgb(7, 17, 31))
         }
 
@@ -80,8 +88,56 @@ class MainActivity : ComponentActivity() {
             gravity = Gravity.CENTER
         }
 
+        connectionStatus = TextView(this).apply {
+            text = "Sin conexión"
+            textSize = 16f
+            setTextColor(Color.YELLOW)
+            gravity = Gravity.CENTER
+        }
+
+        roomInput = EditText(this).apply {
+            hint = "Código de 6 dígitos"
+            inputType = InputType.TYPE_CLASS_NUMBER
+            textSize = 22f
+            gravity = Gravity.CENTER
+            setSingleLine(true)
+            filters = arrayOf(InputFilter.LengthFilter(6))
+            setTextColor(Color.WHITE)
+            setHintTextColor(Color.GRAY)
+        }
+
         layout.addView(title)
         layout.addView(subtitle)
+
+        layout.addView(
+            connectionStatus,
+            LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply {
+                topMargin = 25
+            }
+        )
+
+        layout.addView(
+            roomInput,
+            LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply {
+                topMargin = 15
+            }
+        )
+
+        addButton(layout, "CONECTAR CON MI TV") {
+            connectToTV()
+        }
+
+        addButton(layout, "DESCONECTAR") {
+            ConnectionManager.disconnect()
+            connectionStatus.text = "Desconectado"
+            connectionStatus.setTextColor(Color.RED)
+        }
 
         addButton(layout, "INICIAR TRANSMISIÓN") {
             startScreenCapture()
@@ -118,6 +174,45 @@ class MainActivity : ComponentActivity() {
         setContentView(layout)
     }
 
+    private fun configureConnection() {
+
+        ConnectionManager.onConnected = {
+            runOnUiThread {
+                connectionStatus.text = "Conectado a la TV"
+                connectionStatus.setTextColor(Color.GREEN)
+            }
+        }
+
+        ConnectionManager.onDisconnected = {
+            runOnUiThread {
+                connectionStatus.text = "Conexión perdida"
+                connectionStatus.setTextColor(Color.RED)
+            }
+        }
+
+        ConnectionManager.onError = { error ->
+            runOnUiThread {
+                connectionStatus.text = error
+                connectionStatus.setTextColor(Color.RED)
+            }
+        }
+    }
+
+    private fun connectToTV() {
+
+        val code = roomInput.text.toString().trim()
+
+        if (code.length != 6 || !code.all { it.isDigit() }) {
+            roomInput.error = "Ingresá los 6 dígitos"
+            return
+        }
+
+        connectionStatus.text = "Conectando..."
+        connectionStatus.setTextColor(Color.YELLOW)
+
+        ConnectionManager.connect(code)
+    }
+
     private fun addButton(
         layout: LinearLayout,
         text: String,
@@ -136,7 +231,7 @@ class MainActivity : ComponentActivity() {
             LinearLayout.LayoutParams.MATCH_PARENT,
             LinearLayout.LayoutParams.WRAP_CONTENT
         ).apply {
-            topMargin = 10
+            topMargin = 8
         }
 
         layout.addView(button, params)
@@ -150,6 +245,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun stopScreenCapture() {
+
         val intent = Intent(
             this,
             ScreenCaptureService::class.java
