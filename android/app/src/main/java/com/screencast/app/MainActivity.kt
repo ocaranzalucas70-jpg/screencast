@@ -11,10 +11,7 @@ import android.view.Gravity
 import android.view.ViewGroup
 import android.text.InputType
 import android.text.InputFilter
-import android.widget.Button
-import android.widget.EditText
-import android.widget.LinearLayout
-import android.widget.TextView
+import android.widget.*
 import androidx.activity.ComponentActivity
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
@@ -86,19 +83,19 @@ class MainActivity : ComponentActivity() {
         val layout = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
-            setPadding(32, 30, 32, 30)
+            setPadding(24, 25, 24, 25)
             setBackgroundColor(Color.rgb(7, 17, 31))
         }
 
         val title = TextView(this).apply {
             text = "ScreenCast"
-            textSize = 32f
+            textSize = 34f
             setTextColor(Color.WHITE)
             gravity = Gravity.CENTER
         }
 
         val subtitle = TextView(this).apply {
-            text = "Conectá tu teléfono con tu TV"
+            text = "Tu teléfono conectado a tu TV"
             textSize = 15f
             setTextColor(Color.LTGRAY)
             gravity = Gravity.CENTER
@@ -114,7 +111,7 @@ class MainActivity : ComponentActivity() {
         roomInput = EditText(this).apply {
             hint = "Código de 6 dígitos"
             inputType = InputType.TYPE_CLASS_NUMBER
-            textSize = 22f
+            textSize = 20f
             gravity = Gravity.CENTER
             setSingleLine(true)
             filters = arrayOf(InputFilter.LengthFilter(6))
@@ -131,7 +128,7 @@ class MainActivity : ComponentActivity() {
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT
             ).apply {
-                topMargin = 25
+                topMargin = 20
             }
         )
 
@@ -141,7 +138,7 @@ class MainActivity : ComponentActivity() {
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT
             ).apply {
-                topMargin = 15
+                topMargin = 10
             }
         )
 
@@ -153,45 +150,53 @@ class MainActivity : ComponentActivity() {
             connectToTV()
         }
 
-        addButton(layout, "DESCONECTAR") {
-            ConnectionManager.disconnect()
-            connectionStatus.text = "Desconectado"
-            connectionStatus.setTextColor(Color.RED)
+        addButton(layout, "1 · DUPLICAR PANTALLA") {
+            startScreenCapture()
         }
 
-        addButton(layout, "INICIAR TRANSMISIÓN") {
-            startScreenCapture()
+        addButton(layout, "2 · IPTV Y VIDEOS") {
+            openActivity(IPTVActivity::class.java)
+        }
+
+        addButton(layout, "3 · ENVIAR ARCHIVOS") {
+            Toast.makeText(
+                this,
+                "Transferencia de archivos: próximamente",
+                Toast.LENGTH_SHORT
+            ).show()
+        }
+
+        addButton(layout, "4 · ARCHIVOS RECIBIDOS") {
+            Toast.makeText(
+                this,
+                "Carpeta de archivos recibidos: próximamente",
+                Toast.LENGTH_SHORT
+            ).show()
+        }
+
+        addButton(layout, "5 · CONTROL REMOTO") {
+            openActivity(RemoteActivity::class.java)
+        }
+
+        addButton(layout, "6 · CONFIGURACIÓN") {
+            openActivity(SettingsActivity::class.java)
         }
 
         addButton(layout, "DETENER TRANSMISIÓN") {
             stopScreenCapture()
         }
 
-        addButton(layout, "IPTV · SMART TV") {
-            openActivity(IPTVActivity::class.java)
+        addButton(layout, "DESCONECTAR TV") {
+            ConnectionManager.disconnect()
+            connectionStatus.text = "Desconectado"
+            connectionStatus.setTextColor(Color.RED)
         }
 
-        addButton(layout, "ARCHIVOS Y VIDEOS") {
-            openActivity(MediaActivity::class.java)
-        }
-
-        addButton(layout, "MÚSICA") {
-            openActivity(MusicActivity::class.java)
-        }
-
-        addButton(layout, "FOTOS") {
-            openActivity(PhotosActivity::class.java)
-        }
-
-        addButton(layout, "CONTROL REMOTO") {
-            openActivity(RemoteActivity::class.java)
-        }
-
-        addButton(layout, "CONFIGURACIÓN") {
-            openActivity(SettingsActivity::class.java)
-        }
-
-        setContentView(layout)
+        setContentView(
+            android.widget.ScrollView(this).apply {
+                addView(layout)
+            }
+        )
     }
 
     private fun configureConnection() {
@@ -251,7 +256,6 @@ class MainActivity : ComponentActivity() {
             connectToTV()
         } else {
             connectionStatus.text = "Código QR no válido"
-            connectionStatus.setTextColor(Color.RED)
         }
     }
 
@@ -306,14 +310,15 @@ class MainActivity : ComponentActivity() {
             }
         }
 
-        val params = LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.MATCH_PARENT,
-            LinearLayout.LayoutParams.WRAP_CONTENT
-        ).apply {
-            topMargin = 8
-        }
-
-        layout.addView(button, params)
+        layout.addView(
+            button,
+            LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply {
+                topMargin = 7
+            }
+        )
     }
 
     private fun startScreenCapture() {
