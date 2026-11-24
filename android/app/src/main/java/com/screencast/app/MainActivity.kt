@@ -5,6 +5,7 @@ import android.app.Activity
 import android.media.projection.MediaProjectionManager
 import android.os.Bundle
 import android.content.Intent
+import android.net.Uri
 import android.graphics.Color
 import android.view.Gravity
 import android.view.ViewGroup
@@ -17,12 +18,26 @@ import android.widget.TextView
 import androidx.activity.ComponentActivity
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
+import com.journeyapps.barcodescanner.ScanContract
+import com.journeyapps.barcodescanner.ScanOptions
 
 class MainActivity : ComponentActivity() {
 
     private lateinit var projectionManager: MediaProjectionManager
     private lateinit var roomInput: EditText
     private lateinit var connectionStatus: TextView
+
+    private val qrScanner = registerForActivityResult(
+        ScanContract()
+    ) { result ->
+        val contents = result.contents
+
+        if (contents != null) {
+            handleScannedQR(contents)
+        } else {
+            connectionStatus.text = "Escaneo cancelado"
+        }
+    }
 
     private val projectionLauncher =
         registerForActivityResult(
@@ -130,6 +145,10 @@ class MainActivity : ComponentActivity() {
             }
         )
 
+        addButton(layout, "ESCANEAR QR") {
+            scanQRCode()
+        }
+
         addButton(layout, "CONECTAR CON MI TV") {
             connectToTV()
         }
@@ -199,28 +218,64 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    
-private fun handleDeepLink(intent: Intent?) {
-    val uri = intent?.data ?: return
+    private fun scanQRCode() {
 
-    if (uri.scheme == "screencast" &&
-        uri.host == "connect"
-    ) {
-        val code = uri.getQueryParameter("room") ?: return
+        val options = ScanOptions().apply {
+            setDesiredBarcodeFormats(ScanOptions.QR_CODE)
+            setPrompt("Escaneá el código QR de tu TV")
+            setBeepEnabled(false)
+            setOrientationLocked(false)
+        }
 
-        if (code.length == 6 && code.all { it.isDigit() }) {
+        qrScanner.launch(options)
+    }
+
+    private fun handleScannedQR(contents: String) {
+
+        val uri = Uri.parse(contents)
+
+        val code = if (
+            uri.scheme == "screencast" &&
+            uri.host == "connect"
+        ) {
+            uri.getQueryParameter("room")
+        } else {
+            contents.trim()
+        }
+
+        if (code != null &&
+            code.length == 6 &&
+            code.all { it.isDigit() }
+        ) {
             roomInput.setText(code)
             connectToTV()
+        } else {
+            connectionStatus.text = "Código QR no válido"
+            connectionStatus.setTextColor(Color.RED)
         }
     }
-}
 
-override fun onNewIntent(intent: Intent) {
-    super.onNewIntent(intent)
-    setIntent(intent)
-    handleDeepLink(intent)
-}
+    private fun handleDeepLink(intent: Intent?) {
 
+        val uri = intent?.data ?: return
+
+        if (uri.scheme == "screencast" &&
+            uri.host == "connect"
+        ) {
+            val code = uri.getQueryParameter("room") ?: return
+
+            if (code.length == 6 && code.all { it.isDigit() }) {
+                roomInput.setText(code)
+                connectToTV()
+            }
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleDeepLink(intent)
+    }
 
     private fun connectToTV() {
 
@@ -262,6 +317,7 @@ override fun onNewIntent(intent: Intent) {
     }
 
     private fun startScreenCapture() {
+
         val permissionIntent =
             projectionManager.createScreenCaptureIntent()
 
