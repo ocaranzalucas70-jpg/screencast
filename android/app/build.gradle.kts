@@ -65,6 +65,9 @@ dependencies {
     // Generación de códigos QR
     implementation("com.google.zxing:core:3.5.3")
 
+    // Lector QR
+    implementation("com.journeyapps:zxing-android-embedded:4.3.0")
+
     // Pruebas
     testImplementation("junit:junit:4.13.2")
     androidTestImplementation("androidx.test.ext:junit:1.2.1")
