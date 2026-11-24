@@ -24,6 +24,48 @@ class MainActivity : ComponentActivity() {
     private lateinit var roomInput: EditText
     private lateinit var connectionStatus: TextView
 
+    private val folderPicker =
+        registerForActivityResult(
+            ActivityResultContracts.OpenDocumentTree()
+        ) { uri ->
+
+            if (uri != null) {
+                try {
+                    contentResolver.takePersistableUriPermission(
+                        uri,
+                        Intent.FLAG_GRANT_READ_URI_PERMISSION or
+                        Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+                    )
+
+                    StorageManager.saveFolder(this, uri)
+
+                    val folder =
+                        StorageManager.createScreenCastFolder(this)
+
+                    if (folder != null) {
+                        Toast.makeText(
+                            this,
+                            "Carpeta ScreenCast creada",
+                            Toast.LENGTH_LONG
+                        ).show()
+                    } else {
+                        Toast.makeText(
+                            this,
+                            "No se pudo crear la carpeta",
+                            Toast.LENGTH_LONG
+                        ).show()
+                    }
+
+                } catch (e: Exception) {
+                    Toast.makeText(
+                        this,
+                        "Error: ${e.message}",
+                        Toast.LENGTH_LONG
+                    ).show()
+                }
+            }
+        }
+
     private val qrScanner = registerForActivityResult(
         ScanContract()
     ) { result ->
@@ -75,6 +117,7 @@ class MainActivity : ComponentActivity() {
 
         createInterface()
         configureConnection()
+        checkStorageFolder()
         handleDeepLink(intent)
     }
 
@@ -158,10 +201,14 @@ class MainActivity : ComponentActivity() {
             openActivity(IPTVActivity::class.java)
         }
 
+        addButton(layout, "ELEGIR CARPETA SCREENCAST") {
+            folderPicker.launch(null)
+        }
+
         addButton(layout, "3 · ENVIAR ARCHIVOS") {
             Toast.makeText(
                 this,
-                "Transferencia de archivos: próximamente",
+                "Transferencia próximamente",
                 Toast.LENGTH_SHORT
             ).show()
         }
@@ -169,7 +216,7 @@ class MainActivity : ComponentActivity() {
         addButton(layout, "4 · ARCHIVOS RECIBIDOS") {
             Toast.makeText(
                 this,
-                "Carpeta de archivos recibidos: próximamente",
+                "Carpeta ScreenCast",
                 Toast.LENGTH_SHORT
             ).show()
         }
@@ -197,6 +244,22 @@ class MainActivity : ComponentActivity() {
                 addView(layout)
             }
         )
+    }
+
+    private fun checkStorageFolder() {
+
+        if (StorageManager.isConfigured(this)) {
+
+            val folder =
+                StorageManager.createScreenCastFolder(this)
+
+            connectionStatus.text =
+                if (folder != null) {
+                    "Carpeta ScreenCast preparada"
+                } else {
+                    "No se pudo acceder a la carpeta"
+                }
+        }
     }
 
     private fun configureConnection() {
