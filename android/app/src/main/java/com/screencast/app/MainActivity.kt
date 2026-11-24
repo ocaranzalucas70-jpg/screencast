@@ -9,7 +9,7 @@ import android.net.Uri
 import android.graphics.Color
 import android.view.Gravity
 import android.view.ViewGroup
-import android.view.inputmethod.InputType
+import android.text.InputType
 import android.text.InputFilter
 import android.widget.Button
 import android.widget.EditText
