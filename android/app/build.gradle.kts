@@ -49,6 +49,7 @@ android {
     }
 }
 
+
 dependencies {
     // Android
     implementation("androidx.core:core-ktx:1.15.0")
@@ -60,6 +61,9 @@ dependencies {
 
     // WebRTC
     implementation("io.github.webrtc-sdk:android:125.6422.07")
+
+    // Generación de códigos QR
+    implementation("com.google.zxing:core:3.5.3")
 
     // Pruebas
     testImplementation("junit:junit:4.13.2")
