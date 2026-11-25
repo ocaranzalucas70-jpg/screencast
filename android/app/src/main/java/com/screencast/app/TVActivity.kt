@@ -11,6 +11,7 @@ import android.widget.*
 import com.google.zxing.BarcodeFormat
 import com.google.zxing.qrcode.QRCodeWriter
 import org.json.JSONObject
+import org.webrtc.VideoTrack
 import java.security.SecureRandom
 
 class TVActivity : Activity() {
@@ -22,6 +23,8 @@ class TVActivity : Activity() {
     private lateinit var codeText: TextView
     private lateinit var screen: LinearLayout
 
+    private lateinit var webRTC: WebRTCManager
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
@@ -29,6 +32,7 @@ class TVActivity : Activity() {
 
         createInterface()
         generateQR()
+        initializeWebRTC()
         connectRoom()
     }
 
@@ -68,7 +72,7 @@ class TVActivity : Activity() {
         }
 
         status = TextView(this).apply {
-            text = "Conectando al servidor..."
+            text = "Iniciando WebRTC..."
             textSize = 18f
             setTextColor(Color.YELLOW)
             gravity = Gravity.CENTER
@@ -114,9 +118,30 @@ class TVActivity : Activity() {
         setContentView(screen)
     }
 
+    private fun initializeWebRTC() {
+
+        webRTC = WebRTCManager(
+            context = this,
+            isSender = false,
+            onRemoteVideo = { track: VideoTrack ->
+                runOnUiThread {
+                    status.text = "Señal de video recibida"
+                }
+            },
+            onStatus = { message ->
+                runOnUiThread {
+                    status.text = message
+                }
+            }
+        )
+
+        webRTC.initialize()
+    }
+
     private fun generateQR() {
         try {
             val content = "screencast://connect?room=$roomCode"
+
             val matrix = QRCodeWriter().encode(
                 content,
                 BarcodeFormat.QR_CODE,
@@ -193,6 +218,12 @@ class TVActivity : Activity() {
 
         when (data.optString("type")) {
 
+            "offer",
+            "answer",
+            "ice-candidate" -> {
+                webRTC.handleSignal(data)
+            }
+
             "playback" -> {
                 val url = data.optString("url")
 
@@ -234,15 +265,21 @@ class TVActivity : Activity() {
     private fun handleCommand(command: String) {
 
         when (command.uppercase()) {
+
             "PLAY" -> video.start()
+
             "PAUSE" -> video.pause()
+
             "STOP" -> video.stopPlayback()
+
             "MUTE" -> {
-                // Se agregará control de audio posteriormente.
+                // Control de audio pendiente.
             }
+
             "REWIND" -> video.seekTo(
                 (video.currentPosition - 10000).coerceAtLeast(0)
             )
+
             "FORWARD" -> video.seekTo(
                 video.currentPosition + 10000
             )
@@ -250,6 +287,7 @@ class TVActivity : Activity() {
     }
 
     override fun onDestroy() {
+        webRTC.close()
         ConnectionManager.disconnect()
         video.stopPlayback()
         super.onDestroy()
