@@ -7,6 +7,7 @@ import android.os.Bundle
 import android.content.Intent
 import android.net.Uri
 import android.graphics.Color
+import android.util.DisplayMetrics
 import android.view.Gravity
 import android.view.ViewGroup
 import android.text.InputType
@@ -17,12 +18,15 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
 import com.journeyapps.barcodescanner.ScanContract
 import com.journeyapps.barcodescanner.ScanOptions
+import org.json.JSONObject
 
 class MainActivity : ComponentActivity() {
 
     private lateinit var projectionManager: MediaProjectionManager
     private lateinit var roomInput: EditText
     private lateinit var connectionStatus: TextView
+
+    private var webRTC: WebRTCManager? = null
 
     private val folderPicker =
         registerForActivityResult(
@@ -34,7 +38,7 @@ class MainActivity : ComponentActivity() {
                     contentResolver.takePersistableUriPermission(
                         uri,
                         Intent.FLAG_GRANT_READ_URI_PERMISSION or
-                        Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+                            Intent.FLAG_GRANT_WRITE_URI_PERMISSION
                     )
 
                     StorageManager.saveFolder(this, uri)
@@ -66,6 +70,15 @@ class MainActivity : ComponentActivity() {
             }
         }
 
+    private val filePicker =
+        registerForActivityResult(
+            ActivityResultContracts.OpenDocument()
+        ) { uri ->
+            if (uri != null) {
+                sendSelectedFile(uri)
+            }
+        }
+
     private val qrScanner = registerForActivityResult(
         ScanContract()
     ) { result ->
@@ -86,25 +99,13 @@ class MainActivity : ComponentActivity() {
             if (result.resultCode == Activity.RESULT_OK &&
                 result.data != null
             ) {
-                val serviceIntent = Intent(
-                    this,
-                    ScreenCaptureService::class.java
-                ).apply {
-                    action = ScreenCaptureService.ACTION_START
-                    putExtra(
-                        ScreenCaptureService.EXTRA_RESULT_CODE,
-                        result.resultCode
-                    )
-                    putExtra(
-                        ScreenCaptureService.EXTRA_RESULT_DATA,
-                        result.data
-                    )
-                }
-
-                ContextCompat.startForegroundService(
-                    this,
-                    serviceIntent
+                startWebRTCScreenCapture(
+                    result.resultCode,
+                    result.data!!
                 )
+            } else {
+                connectionStatus.text =
+                    "Permiso de captura cancelado"
             }
         }
 
@@ -206,19 +207,11 @@ class MainActivity : ComponentActivity() {
         }
 
         addButton(layout, "3 · ENVIAR ARCHIVOS") {
-            Toast.makeText(
-                this,
-                "Transferencia próximamente",
-                Toast.LENGTH_SHORT
-            ).show()
+            chooseFile()
         }
 
         addButton(layout, "4 · ARCHIVOS RECIBIDOS") {
-            Toast.makeText(
-                this,
-                "Carpeta ScreenCast",
-                Toast.LENGTH_SHORT
-            ).show()
+            openReceivedFolder()
         }
 
         addButton(layout, "5 · CONTROL REMOTO") {
@@ -234,13 +227,11 @@ class MainActivity : ComponentActivity() {
         }
 
         addButton(layout, "DESCONECTAR TV") {
-            ConnectionManager.disconnect()
-            connectionStatus.text = "Desconectado"
-            connectionStatus.setTextColor(Color.RED)
+            disconnectFromTV()
         }
 
         setContentView(
-            android.widget.ScrollView(this).apply {
+            ScrollView(this).apply {
                 addView(layout)
             }
         )
@@ -268,6 +259,8 @@ class MainActivity : ComponentActivity() {
             runOnUiThread {
                 connectionStatus.text = "Conectado a la TV"
                 connectionStatus.setTextColor(Color.GREEN)
+
+                initializeWebRTC()
             }
         }
 
@@ -275,6 +268,9 @@ class MainActivity : ComponentActivity() {
             runOnUiThread {
                 connectionStatus.text = "Conexión perdida"
                 connectionStatus.setTextColor(Color.RED)
+
+                webRTC?.close()
+                webRTC = null
             }
         }
 
@@ -282,6 +278,75 @@ class MainActivity : ComponentActivity() {
             runOnUiThread {
                 connectionStatus.text = error
                 connectionStatus.setTextColor(Color.RED)
+            }
+        }
+
+        ConnectionManager.onMessage = { message ->
+            runOnUiThread {
+                handleSignalMessage(message)
+            }
+        }
+    }
+
+    private fun initializeWebRTC() {
+
+        if (webRTC != null) return
+
+        try {
+            val manager = WebRTCManager(
+                context = this,
+                isSender = true,
+                onRemoteVideo = {
+                    runOnUiThread {
+                        connectionStatus.text =
+                            "Video remoto recibido"
+                    }
+                },
+                onStatus = { message ->
+                    runOnUiThread {
+                        connectionStatus.text = message
+                    }
+                }
+            )
+
+            webRTC = manager
+            manager.initialize()
+
+        } catch (e: Exception) {
+            connectionStatus.text =
+                "Error iniciando WebRTC: ${e.message}"
+        }
+    }
+
+    private fun handleSignalMessage(message: JSONObject) {
+
+        var data = message
+
+        repeat(5) {
+            val nested = data.optJSONObject("data")
+                ?: data.optJSONObject("payload")
+
+            if (nested != null) {
+                data = nested
+            }
+        }
+
+        when (data.optString("type")) {
+
+            "offer",
+            "answer",
+            "ice-candidate" -> {
+                webRTC?.handleSignal(data)
+            }
+
+            "peer-joined" -> {
+                connectionStatus.text =
+                    "Televisor conectado"
+            }
+
+            "peer-disconnected" -> {
+                connectionStatus.text =
+                    "Televisor desconectado"
             }
         }
     }
@@ -386,25 +451,136 @@ class MainActivity : ComponentActivity() {
 
     private fun startScreenCapture() {
 
+        if (!ConnectionManager.connected) {
+            connectionStatus.text =
+                "Primero conectá el teléfono con la TV"
+            return
+        }
+
+        if (webRTC == null) {
+            initializeWebRTC()
+        }
+
         val permissionIntent =
             projectionManager.createScreenCaptureIntent()
 
         projectionLauncher.launch(permissionIntent)
     }
 
-    private fun stopScreenCapture() {
+    private fun startWebRTCScreenCapture(
+        resultCode: Int,
+        permissionData: Intent
+    ) {
 
-        val intent = Intent(
-            this,
-            ScreenCaptureService::class.java
-        ).apply {
-            action = ScreenCaptureService.ACTION_STOP
+        val manager = webRTC
+
+        if (manager == null) {
+            connectionStatus.text =
+                "WebRTC no está inicializado"
+            return
         }
 
-        startService(intent)
+        try {
+            val metrics = DisplayMetrics()
+            @Suppress("DEPRECATION")
+            windowManager.defaultDisplay.getRealMetrics(metrics)
+
+            val width = metrics.widthPixels.coerceAtLeast(2)
+            val height = metrics.heightPixels.coerceAtLeast(2)
+
+            manager.startScreenCapture(
+                resultCode,
+                permissionData,
+                width,
+                height
+            )
+
+            manager.createOffer()
+
+        } catch (e: Exception) {
+            connectionStatus.text =
+                "Error iniciando transmisión: ${e.message}"
+        }
+    }
+
+    private fun chooseFile() {
+
+        if (webRTC == null || !ConnectionManager.connected) {
+            connectionStatus.text =
+                "Primero conectá el teléfono con la TV"
+            return
+        }
+
+        filePicker.launch(arrayOf("*/*"))
+    }
+
+    private fun sendSelectedFile(uri: Uri) {
+        webRTC?.sendFile(uri)
+            ?: run {
+                connectionStatus.text =
+                    "WebRTC no está disponible"
+            }
+    }
+
+    private fun openReceivedFolder() {
+
+        val folder = StorageManager.createScreenCastFolder(this)
+
+        if (folder == null) {
+            Toast.makeText(
+                this,
+                "Configurá primero la carpeta ScreenCast",
+                Toast.LENGTH_LONG
+            ).show()
+            return
+        }
+
+        try {
+            val intent = Intent(Intent.ACTION_OPEN_DOCUMENT_TREE)
+            startActivity(intent)
+        } catch (e: Exception) {
+            Toast.makeText(
+                this,
+                "No se pudo abrir el administrador de archivos",
+                Toast.LENGTH_SHORT
+            ).show()
+        }
+    }
+
+    private fun stopScreenCapture() {
+
+        webRTC?.close()
+        webRTC = null
+
+        connectionStatus.text =
+            "Transmisión detenida"
+
+        if (ConnectionManager.connected) {
+            initializeWebRTC()
+        }
+    }
+
+    private fun disconnectFromTV() {
+
+        webRTC?.close()
+        webRTC = null
+
+        ConnectionManager.disconnect()
+
+        connectionStatus.text = "Desconectado"
+        connectionStatus.setTextColor(Color.RED)
     }
 
     private fun openActivity(activity: Class<*>) {
         startActivity(Intent(this, activity))
+    }
+
+    override fun onDestroy() {
+        webRTC?.close()
+        webRTC = null
+
+        ConnectionManager.disconnect()
+
+        super.onDestroy()
     }
 }
