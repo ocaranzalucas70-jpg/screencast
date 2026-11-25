@@ -1,4 +1,3 @@
-
 package com.screencast.app
 
 import android.content.Context
@@ -31,6 +30,7 @@ class WebRTCManager(
     private var dataChannel: DataChannel? = null
     private var initialized = false
     private var remoteDescriptionSet = false
+    private var localOfferCreated = false
 
     private var receivingOutput: OutputStream? = null
     private var receivingFileUri: Uri? = null
@@ -77,6 +77,31 @@ class WebRTCManager(
 
         initialized = true
         onStatus("Motor WebRTC iniciado")
+    }
+
+    /**
+     * Prepara el DataChannel y dispara la negociación SDP si todavía no se inició,
+     * permitiendo transferir archivos sin tener activa la duplicación de pantalla.
+     */
+    fun ensureDataChannelReady() {
+        if (!initialized) {
+            initialize()
+        }
+
+        val currentState = dataChannel?.state()
+        if (currentState == DataChannel.State.OPEN) {
+            onStatus("Canal de archivos listo")
+            return
+        }
+
+        if (isSender && dataChannel == null) {
+            createDataChannel()
+        }
+
+        if (isSender && !localOfferCreated && peerConnection != null) {
+            onStatus("Negociando canal de archivos...")
+            createOffer()
+        }
     }
 
     private fun createPeerConnection() {
@@ -248,15 +273,6 @@ class WebRTCManager(
 
     fun sendFile(uri: Uri) {
 
-        val channel = dataChannel
-
-        if (channel == null ||
-            channel.state() != DataChannel.State.OPEN
-        ) {
-            onStatus("El canal de archivos no está conectado")
-            return
-        }
-
         val info = FileTransferManager.getFileInfo(
             context,
             uri
@@ -267,10 +283,32 @@ class WebRTCManager(
             return
         }
 
+        ensureDataChannelReady()
+
         Thread {
             var input: java.io.InputStream? = null
 
             try {
+                // Esperar hasta ~8 segundos si el DataChannel está abriéndose
+                var waitedMs = 0
+                val waitStepMs = 100
+                val maxWaitMs = 8000
+
+                while (dataChannel?.state() != DataChannel.State.OPEN && waitedMs < maxWaitMs) {
+                    if (dataChannel?.state() == DataChannel.State.CLOSED) {
+                        onStatus("El canal de archivos se cerró")
+                        return@Thread
+                    }
+                    Thread.sleep(waitStepMs.toLong())
+                    waitedMs += waitStepMs
+                }
+
+                val channel = dataChannel
+                if (channel == null || channel.state() != DataChannel.State.OPEN) {
+                    onStatus("El canal de archivos no está conectado")
+                    return@Thread
+                }
+
                 val start = JSONObject().apply {
                     put("type", "file-start")
                     put("name", info.name)
@@ -482,7 +520,10 @@ class WebRTCManager(
     }
 
     fun createOffer() {
+        if (!initialized) initialize()
         val pc = peerConnection ?: return
+
+        localOfferCreated = true
 
         pc.createOffer(
             object : SdpObserver {
@@ -501,10 +542,12 @@ class WebRTCManager(
                             }
 
                             override fun onCreateFailure(error: String) {
+                                localOfferCreated = false
                                 onStatus(error)
                             }
 
                             override fun onSetFailure(error: String) {
+                                localOfferCreated = false
                                 onStatus(error)
                             }
                         },
@@ -515,6 +558,7 @@ class WebRTCManager(
                 override fun onSetSuccess() {}
 
                 override fun onCreateFailure(error: String) {
+                    localOfferCreated = false
                     onStatus("Error creando oferta: $error")
                 }
 
@@ -532,6 +576,7 @@ class WebRTCManager(
                 val sdp = message.optString("sdp")
 
                 if (sdp.isNotEmpty()) {
+                    if (!initialized) initialize()
                     setRemoteDescription(
                         SessionDescription.Type.OFFER,
                         sdp
@@ -696,5 +741,6 @@ class WebRTCManager(
         pendingCandidates.clear()
         initialized = false
         remoteDescriptionSet = false
+        localOfferCreated = false
     }
 }
