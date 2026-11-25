@@ -39,11 +39,16 @@ class WebRTCManager(
     private val pendingCandidates =
         ConcurrentLinkedQueue<IceCandidate>()
 
-    private val iceServers = listOf(
-        PeerConnection.IceServer
-            .builder("stun:stun.l.google.com:19302")
-            .createIceServer()
-    )
+    private val iceServers: List<PeerConnection.IceServer> = buildIceServers()
+
+    private fun buildIceServers(): List<PeerConnection.IceServer> {
+        val servers = mutableListOf(
+            PeerConnection.IceServer
+                .builder("stun:stun.l.google.com:19302")
+                .createIceServer()
+        )
+        return servers
+    }
 
     fun initialize() {
         if (initialized) return
@@ -289,7 +294,6 @@ class WebRTCManager(
             var input: java.io.InputStream? = null
 
             try {
-                // Esperar hasta ~8 segundos si el DataChannel está abriéndose
                 var waitedMs = 0
                 val waitStepMs = 100
                 val maxWaitMs = 8000
@@ -683,7 +687,7 @@ class WebRTCManager(
                 override fun onSetSuccess() {}
 
                 override fun onCreateFailure(error: String) {
-                    onStatus(error)
+                    onStatus("Error creando oferta: $error")
                 }
 
                 override fun onSetFailure(error: String) {}
