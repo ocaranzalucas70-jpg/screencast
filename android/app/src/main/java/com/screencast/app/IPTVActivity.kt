@@ -10,13 +10,6 @@ import android.view.ViewGroup
 import android.widget.*
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
-import org.json.JSONArray
-import org.json.JSONObject
-
-data class IPTVChannel(
-    val name: String,
-    val url: String
-)
 
 class IPTVActivity : AppCompatActivity() {
 
@@ -250,8 +243,7 @@ class IPTVActivity : AppCompatActivity() {
     }
 
     private fun cargarEnlace(url: String) {
-        if (!url.startsWith("https://") &&
-            !url.startsWith("http://")) {
+        if (!IPTVManager.isValidUrl(url)) {
             mensaje("Ingresá un enlace válido")
             return
         }
@@ -268,13 +260,7 @@ class IPTVActivity : AppCompatActivity() {
 
     private fun readPlaylist(uri: Uri) {
         try {
-            val contenido = contentResolver
-                .openInputStream(uri)
-                ?.bufferedReader()
-                ?.use { it.readText() }
-                ?: throw Exception("No se pudo abrir el archivo")
-
-            val lista = parsearLista(contenido)
+            val lista = IPTVManager.loadFromUri(this, uri)
 
             if (lista.isEmpty()) {
                 mensaje("No se encontraron canales compatibles")
@@ -291,87 +277,6 @@ class IPTVActivity : AppCompatActivity() {
         } catch (e: Exception) {
             mensaje("Error: ${e.message}")
         }
-    }
-
-    private fun parsearLista(texto: String): List<IPTVChannel> {
-        val resultado = mutableListOf<IPTVChannel>()
-
-        if (texto.trim().startsWith("{") ||
-            texto.trim().startsWith("[")) {
-
-            try {
-                val raiz = texto.trim()
-
-                val array = if (raiz.startsWith("[")) {
-                    JSONArray(raiz)
-                } else {
-                    val obj = JSONObject(raiz)
-
-                    when {
-                        obj.has("channels") ->
-                            obj.getJSONArray("channels")
-                        obj.has("canales") ->
-                            obj.getJSONArray("canales")
-                        obj.has("streams") ->
-                            obj.getJSONArray("streams")
-                        else -> JSONArray()
-                    }
-                }
-
-                for (i in 0 until array.length()) {
-                    val item = array.optJSONObject(i) ?: continue
-
-                    val name = item.optString(
-                        "title",
-                        item.optString("name", "Canal ${i + 1}")
-                    )
-
-                    val url = item.optString(
-                        "url",
-                        item.optString("stream", "")
-                    )
-
-                    if (esEnlace(url)) {
-                        resultado.add(IPTVChannel(name, url))
-                    }
-                }
-
-                if (resultado.isNotEmpty()) return resultado
-
-            } catch (_: Exception) {
-                // Intentar leerlo como lista de texto.
-            }
-        }
-
-        var nombre = "Canal"
-
-        texto.lineSequence().forEach { original ->
-            val linea = original.trim()
-
-            if (linea.isEmpty()) return@forEach
-
-            if (linea.startsWith("#EXTINF", true)) {
-                nombre = linea.substringAfter(",", "Canal").trim()
-                return@forEach
-            }
-
-            if (linea.startsWith("#")) return@forEach
-
-            if (esEnlace(linea)) {
-                resultado.add(
-                    IPTVChannel(nombre, linea)
-                )
-
-                nombre = "Canal ${resultado.size + 1}"
-            }
-        }
-
-        return resultado
-    }
-
-    private fun esEnlace(url: String): Boolean {
-        return url.startsWith("https://") ||
-            url.startsWith("http://")
     }
 
     private fun actualizarLista() {
