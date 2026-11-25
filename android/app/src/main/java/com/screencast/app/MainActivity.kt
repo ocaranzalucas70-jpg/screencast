@@ -1,21 +1,21 @@
-
 package com.screencast.app
 
 import android.app.Activity
-import android.media.projection.MediaProjectionManager
-import android.os.Bundle
+import android.app.AlertDialog
+import android.content.ActivityNotFoundException
 import android.content.Intent
-import android.net.Uri
 import android.graphics.Color
+import android.media.projection.MediaProjectionManager
+import android.net.Uri
+import android.os.Bundle
+import android.text.InputFilter
+import android.text.InputType
 import android.util.DisplayMetrics
 import android.view.Gravity
 import android.view.ViewGroup
-import android.text.InputType
-import android.text.InputFilter
 import android.widget.*
 import androidx.activity.ComponentActivity
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.core.content.ContextCompat
 import com.journeyapps.barcodescanner.ScanContract
 import com.journeyapps.barcodescanner.ScanOptions
 import org.json.JSONObject
@@ -442,7 +442,7 @@ class MainActivity : ComponentActivity() {
             button,
             LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT
+                ViewGroup.LayoutParams.WRAP_CONTENT
             ).apply {
                 topMargin = 7
             }
@@ -524,9 +524,7 @@ class MainActivity : ComponentActivity() {
 
     private fun openReceivedFolder() {
 
-        val folder = StorageManager.createScreenCastFolder(this)
-
-        if (folder == null) {
+        if (!StorageManager.isConfigured(this)) {
             Toast.makeText(
                 this,
                 "Configurá primero la carpeta ScreenCast",
@@ -535,13 +533,45 @@ class MainActivity : ComponentActivity() {
             return
         }
 
+        val items = StorageManager.listReceivedFiles(this)
+        if (items.isEmpty()) {
+            Toast.makeText(
+                this,
+                "No hay archivos recibidos en ScreenCast",
+                Toast.LENGTH_SHORT
+            ).show()
+            return
+        }
+
+        val labels = items.map { "[${it.category}] ${it.name}" }.toTypedArray()
+
+        AlertDialog.Builder(this)
+            .setTitle("Archivos recibidos")
+            .setItems(labels) { _, which ->
+                openReceivedFile(items[which])
+            }
+            .setNegativeButton("Cerrar", null)
+            .show()
+    }
+
+    private fun openReceivedFile(item: StorageManager.ReceivedFileItem) {
+        val intent = Intent(Intent.ACTION_VIEW).apply {
+            setDataAndType(item.uri, item.mimeType)
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+
         try {
-            val intent = Intent(Intent.ACTION_OPEN_DOCUMENT_TREE)
             startActivity(intent)
+        } catch (_: ActivityNotFoundException) {
+            Toast.makeText(
+                this,
+                "No hay aplicación disponible para abrir ${item.name}",
+                Toast.LENGTH_SHORT
+            ).show()
         } catch (e: Exception) {
             Toast.makeText(
                 this,
-                "No se pudo abrir el administrador de archivos",
+                "Error abriendo archivo: ${e.message}",
                 Toast.LENGTH_SHORT
             ).show()
         }
