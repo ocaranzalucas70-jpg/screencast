@@ -1,10 +1,9 @@
-
 package com.screencast.app
 
 import android.content.Context
+import android.database.Cursor
 import android.net.Uri
 import android.provider.DocumentsContract
-import android.database.Cursor
 import android.provider.DocumentsContract.Document
 import android.util.Log
 import java.io.OutputStream
@@ -21,6 +20,13 @@ object StorageManager {
         "Fotos",
         "Documentos",
         "Otros"
+    )
+
+    data class ReceivedFileItem(
+        val name: String,
+        val uri: Uri,
+        val mimeType: String,
+        val category: String
     )
 
     fun saveFolder(context: Context, uri: Uri) {
@@ -74,6 +80,70 @@ object StorageManager {
             Log.e(TAG, "Error creando carpeta", e)
             null
         }
+    }
+
+    fun listReceivedFiles(context: Context): List<ReceivedFileItem> {
+        val treeUri = getFolder(context) ?: return emptyList()
+        val screenCastUri = createScreenCastFolder(context) ?: return emptyList()
+
+        val result = mutableListOf<ReceivedFileItem>()
+
+        for (category in folders) {
+            val categoryUri = findDirectory(
+                context,
+                treeUri,
+                screenCastUri,
+                category
+            ) ?: continue
+
+            val childrenUri = DocumentsContract.buildChildDocumentsUriUsingTree(
+                treeUri,
+                DocumentsContract.getDocumentId(categoryUri)
+            )
+
+            var cursor: Cursor? = null
+            try {
+                cursor = context.contentResolver.query(
+                    childrenUri,
+                    arrayOf(
+                        Document.COLUMN_DOCUMENT_ID,
+                        Document.COLUMN_DISPLAY_NAME,
+                        Document.COLUMN_MIME_TYPE
+                    ),
+                    null,
+                    null,
+                    null
+                )
+
+                cursor?.use {
+                    while (it.moveToNext()) {
+                        val docId = it.getString(0)
+                        val name = it.getString(1) ?: "archivo"
+                        val mime = it.getString(2) ?: "application/octet-stream"
+
+                        if (mime == Document.MIME_TYPE_DIR) continue
+
+                        val docUri = DocumentsContract.buildDocumentUriUsingTree(
+                            treeUri,
+                            docId
+                        )
+
+                        result.add(
+                            ReceivedFileItem(
+                                name = name,
+                                uri = docUri,
+                                mimeType = mime,
+                                category = category
+                            )
+                        )
+                    }
+                }
+            } catch (e: Exception) {
+                Log.e(TAG, "Error listando archivos en $category", e)
+            }
+        }
+
+        return result
     }
 
     fun createReceivedFile(
@@ -213,19 +283,18 @@ object StorageManager {
         return candidate
     }
 
-    private fun findOrCreateDirectory(
+    private fun findDirectory(
         context: Context,
         treeUri: Uri,
         parentUri: Uri,
         name: String
     ): Uri? {
-
         val childrenUri = DocumentsContract.buildChildDocumentsUriUsingTree(
             treeUri,
             DocumentsContract.getDocumentId(parentUri)
         )
 
-        try {
+        return try {
             val cursor = context.contentResolver.query(
                 childrenUri,
                 arrayOf(
@@ -248,7 +317,6 @@ object StorageManager {
                         mimeType == Document.MIME_TYPE_DIR
                     ) {
                         val documentId = it.getString(0)
-
                         return DocumentsContract.buildDocumentUriUsingTree(
                             treeUri,
                             documentId
@@ -256,17 +324,37 @@ object StorageManager {
                     }
                 }
             }
+            null
+        } catch (e: Exception) {
+            Log.e(TAG, "Error buscando carpeta $name", e)
+            null
+        }
+    }
 
-            return DocumentsContract.createDocument(
+    private fun findOrCreateDirectory(
+        context: Context,
+        treeUri: Uri,
+        parentUri: Uri,
+        name: String
+    ): Uri? {
+        val existing = findDirectory(context, treeUri, parentUri, name)
+        if (existing != null) return existing
+
+        val childrenUri = DocumentsContract.buildChildDocumentsUriUsingTree(
+            treeUri,
+            DocumentsContract.getDocumentId(parentUri)
+        )
+
+        return try {
+            DocumentsContract.createDocument(
                 context.contentResolver,
                 parentUri,
                 Document.MIME_TYPE_DIR,
                 name
             )
-
         } catch (e: Exception) {
             Log.e(TAG, "Error creando carpeta $name", e)
-            return null
+            null
         }
     }
 }
