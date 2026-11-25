@@ -1,9 +1,11 @@
 package com.screencast.app
 
 import android.app.Activity
-import android.os.Bundle
-import android.graphics.Color
+import android.content.Intent
 import android.graphics.Bitmap
+import android.graphics.Color
+import android.net.Uri
+import android.os.Bundle
 import android.view.Gravity
 import android.view.View
 import android.widget.*
@@ -17,8 +19,14 @@ import java.security.SecureRandom
 
 class TVActivity : Activity() {
 
+    private companion object {
+        const val REQUEST_SELECT_FOLDER = 2001
+    }
+
     private lateinit var roomCode: String
     private lateinit var status: TextView
+    private lateinit var folderStatus: TextView
+    private lateinit var selectFolderButton: Button
     private lateinit var video: VideoView
     private lateinit var qrImage: ImageView
     private lateinit var codeText: TextView
@@ -41,6 +49,7 @@ class TVActivity : Activity() {
         roomCode = (100000 + SecureRandom().nextInt(900000)).toString()
 
         createInterface()
+        updateFolderStatus()
         initSurfaceRenderer()
         generateQR()
         initializeWebRTC()
@@ -89,6 +98,23 @@ class TVActivity : Activity() {
             gravity = Gravity.CENTER
         }
 
+        folderStatus = TextView(this).apply {
+            text = "Carpeta: verificando..."
+            textSize = 15f
+            setTextColor(Color.LTGRAY)
+            gravity = Gravity.CENTER
+        }
+
+        selectFolderButton = Button(this).apply {
+            text = "Elegir carpeta"
+            textSize = 16f
+            isFocusable = true
+            isFocusableInTouchMode = true
+            setOnClickListener {
+                openFolderPicker()
+            }
+        }
+
         status = TextView(this).apply {
             text = "Iniciando WebRTC..."
             textSize = 18f
@@ -110,14 +136,28 @@ class TVActivity : Activity() {
 
         screen.addView(
             qrImage,
-            LinearLayout.LayoutParams(260, 260).apply {
+            LinearLayout.LayoutParams(240, 240).apply {
                 gravity = Gravity.CENTER
-                topMargin = 20
+                topMargin = 16
             }
         )
 
         screen.addView(codeLabel)
         screen.addView(codeText)
+        screen.addView(folderStatus)
+
+        screen.addView(
+            selectFolderButton,
+            LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply {
+                gravity = Gravity.CENTER
+                topMargin = 10
+                bottomMargin = 10
+            }
+        )
+
         screen.addView(status)
 
         screen.addView(
@@ -143,6 +183,69 @@ class TVActivity : Activity() {
         )
 
         setContentView(screen)
+    }
+
+    private fun openFolderPicker() {
+        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT_TREE).apply {
+            addFlags(
+                Intent.FLAG_GRANT_READ_URI_PERMISSION or
+                    Intent.FLAG_GRANT_WRITE_URI_PERMISSION or
+                    Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION or
+                    Intent.FLAG_GRANT_PREFIX_URI_PERMISSION
+            )
+            StorageManager.getFolder(this@TVActivity)?.let { currentUri ->
+                putExtra("android.provider.extra.INITIAL_URI", currentUri)
+            }
+        }
+
+        try {
+            startActivityForResult(intent, REQUEST_SELECT_FOLDER)
+        } catch (_: Exception) {
+            status.text = "Este televisor no tiene selector de carpetas compatible"
+            status.setTextColor(Color.RED)
+        }
+    }
+
+    private fun updateFolderStatus() {
+        if (StorageManager.isConfigured(this)) {
+            folderStatus.text = "Carpeta ScreenCast configurada"
+            folderStatus.setTextColor(Color.GREEN)
+        } else {
+            folderStatus.text = "Carpeta no configurada (elegí una para recibir archivos)"
+            folderStatus.setTextColor(Color.YELLOW)
+        }
+    }
+
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+
+        if (requestCode == REQUEST_SELECT_FOLDER && resultCode == RESULT_OK) {
+            val treeUri: Uri? = data?.data
+            if (treeUri != null) {
+                val flags = data.flags and
+                    (Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
+
+                try {
+                    if (flags != 0) {
+                        contentResolver.takePersistableUriPermission(treeUri, flags)
+                    }
+                } catch (_: SecurityException) {
+                    // Algunos proveedores no otorgan permiso persistente pero permiten el acceso de sesión
+                }
+
+                StorageManager.saveFolder(this, treeUri)
+                val created = StorageManager.createScreenCastFolder(this)
+                updateFolderStatus()
+
+                if (created != null) {
+                    status.text = "Carpeta ScreenCast lista para recibir archivos"
+                    status.setTextColor(Color.GREEN)
+                } else {
+                    status.text = "Carpeta guardada, pero no se pudo crear ScreenCast"
+                    status.setTextColor(Color.YELLOW)
+                }
+            }
+        }
     }
 
     private fun initSurfaceRenderer() {
@@ -171,6 +274,8 @@ class TVActivity : Activity() {
         qrImage.visibility = View.GONE
         codeLabel.visibility = View.GONE
         codeText.visibility = View.GONE
+        folderStatus.visibility = View.GONE
+        selectFolderButton.visibility = View.GONE
 
         surfaceViewRenderer.visibility = View.VISIBLE
         track.addSink(surfaceViewRenderer)
@@ -313,6 +418,8 @@ class TVActivity : Activity() {
         qrImage.visibility = View.GONE
         codeLabel.visibility = View.GONE
         codeText.visibility = View.GONE
+        folderStatus.visibility = View.GONE
+        selectFolderButton.visibility = View.GONE
         video.visibility = View.VISIBLE
 
         video.setVideoPath(url)
