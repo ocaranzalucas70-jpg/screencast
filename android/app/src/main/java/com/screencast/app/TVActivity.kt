@@ -40,6 +40,7 @@ class TVActivity : Activity() {
     private var currentVideoTrack: VideoTrack? = null
     private var rendererInitialized = false
 
+    private lateinit var iptvPlayer: IPTVPlayer
     private lateinit var webRTC: WebRTCManager
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -49,6 +50,7 @@ class TVActivity : Activity() {
         roomCode = (100000 + SecureRandom().nextInt(900000)).toString()
 
         createInterface()
+        initIPTVPlayer()
         updateFolderStatus()
         initSurfaceRenderer()
         generateQR()
@@ -185,6 +187,23 @@ class TVActivity : Activity() {
         setContentView(screen)
     }
 
+    private fun initIPTVPlayer() {
+        iptvPlayer = IPTVPlayer(
+            videoView = video,
+            onStatus = { message ->
+                runOnUiThread {
+                    status.text = message
+                }
+            },
+            onError = { error ->
+                runOnUiThread {
+                    status.text = error
+                    status.setTextColor(Color.RED)
+                }
+            }
+        )
+    }
+
     private fun openFolderPicker() {
         val intent = Intent(Intent.ACTION_OPEN_DOCUMENT_TREE).apply {
             addFlags(
@@ -266,7 +285,7 @@ class TVActivity : Activity() {
         currentVideoTrack?.removeSink(surfaceViewRenderer)
         currentVideoTrack = track
 
-        video.stopPlayback()
+        iptvPlayer.stop()
         video.visibility = View.GONE
 
         titleText.visibility = View.GONE
@@ -391,8 +410,7 @@ class TVActivity : Activity() {
             "playback" -> {
                 val url = data.optString("url")
 
-                if (url.startsWith("https://") ||
-                    url.startsWith("http://")) {
+                if (IPTVManager.isValidUrl(url)) {
                     playVideo(url)
                 }
             }
@@ -422,40 +440,24 @@ class TVActivity : Activity() {
         selectFolderButton.visibility = View.GONE
         video.visibility = View.VISIBLE
 
-        video.setVideoPath(url)
-
-        video.setOnPreparedListener {
-            status.text = "Reproduciendo"
-            video.start()
-        }
-
-        video.setOnErrorListener { _, _, _ ->
-            status.text = "No se pudo reproducir el video"
-            true
-        }
+        iptvPlayer.play(url)
     }
 
     private fun handleCommand(command: String) {
 
         when (command.uppercase()) {
 
-            "PLAY" -> video.start()
+            "PLAY" -> iptvPlayer.resume()
 
-            "PAUSE" -> video.pause()
+            "PAUSE" -> iptvPlayer.pause()
 
-            "STOP" -> video.stopPlayback()
+            "STOP" -> iptvPlayer.stop()
 
-            "MUTE" -> {
-                // Control de audio pendiente.
-            }
+            "MUTE" -> iptvPlayer.toggleMute()
 
-            "REWIND" -> video.seekTo(
-                (video.currentPosition - 10000).coerceAtLeast(0)
-            )
+            "REWIND" -> iptvPlayer.seekBy(-10000)
 
-            "FORWARD" -> video.seekTo(
-                video.currentPosition + 10000
-            )
+            "FORWARD" -> iptvPlayer.seekBy(10000)
         }
     }
 
@@ -468,9 +470,9 @@ class TVActivity : Activity() {
             rendererInitialized = false
         }
 
+        iptvPlayer.release()
         webRTC.close()
         ConnectionManager.disconnect()
-        video.stopPlayback()
 
         try {
             eglBase.release()
