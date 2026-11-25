@@ -1,11 +1,11 @@
-
 package com.screencast.app
 
-import android.os.Bundle
-import android.net.Uri
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
+import android.net.Uri
+import android.os.Bundle
+import android.text.InputType
 import android.view.ViewGroup
 import android.widget.*
 import androidx.activity.result.contract.ActivityResultContracts
@@ -68,8 +68,9 @@ class IPTVActivity : AppCompatActivity() {
             setPadding(0, 8, 0, 20)
         }
 
-        roomInput = crearCampo("Código de sala (6 números)")
-        roomInput.inputType = 2
+        roomInput = crearCampo("Código de sala (6 números)").apply {
+            inputType = InputType.TYPE_CLASS_NUMBER
+        }
 
         val connectButton = crearBoton("Conectar con TV")
         connectButton.setOnClickListener {
@@ -501,4 +502,3 @@ class IPTVActivity : AppCompatActivity() {
         super.onDestroy()
     }
 }
-
