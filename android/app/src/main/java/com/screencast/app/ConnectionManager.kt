@@ -17,6 +17,7 @@ object ConnectionManager {
     private var socket: WebSocket? = null
     private var currentRoom: String? = null
 
+    @Volatile
     var connected: Boolean = false
         private set
 
@@ -27,6 +28,7 @@ object ConnectionManager {
 
     @Synchronized
     fun connect(roomCode: String) {
+
         val room = roomCode.trim()
 
         if (!room.matches(Regex("\\d{6}"))) {
@@ -44,7 +46,7 @@ object ConnectionManager {
             .url("$WORKER_URL/room/$room")
             .build()
 
-        socket = client.newWebSocket(
+        val newSocket = client.newWebSocket(
             request,
             object : WebSocketListener() {
 
@@ -52,7 +54,15 @@ object ConnectionManager {
                     webSocket: WebSocket,
                     response: Response
                 ) {
-                    connected = true
+                    synchronized(this@ConnectionManager) {
+                        if (socket !== webSocket) {
+                            webSocket.close(1000, "Conexión reemplazada")
+                            return
+                        }
+
+                        connected = true
+                    }
+
                     onConnected?.invoke()
                 }
 
@@ -60,6 +70,8 @@ object ConnectionManager {
                     webSocket: WebSocket,
                     text: String
                 ) {
+                    if (socket !== webSocket) return
+
                     try {
                         val json = JSONObject(text)
                         onMessage?.invoke(json)
@@ -73,11 +85,23 @@ object ConnectionManager {
                     t: Throwable,
                     response: Response?
                 ) {
-                    connected = false
-                    onDisconnected?.invoke()
-                    onError?.invoke(
-                        t.message ?: "Error de conexión"
-                    )
+                    val wasCurrent = synchronized(this@ConnectionManager) {
+                        if (socket !== webSocket) {
+                            false
+                        } else {
+                            connected = false
+                            socket = null
+                            currentRoom = null
+                            true
+                        }
+                    }
+
+                    if (wasCurrent) {
+                        onDisconnected?.invoke()
+                        onError?.invoke(
+                            t.message ?: "Error de conexión"
+                        )
+                    }
                 }
 
                 override fun onClosed(
@@ -85,11 +109,25 @@ object ConnectionManager {
                     code: Int,
                     reason: String
                 ) {
-                    connected = false
-                    onDisconnected?.invoke()
+                    val wasCurrent = synchronized(this@ConnectionManager) {
+                        if (socket !== webSocket) {
+                            false
+                        } else {
+                            connected = false
+                            socket = null
+                            currentRoom = null
+                            true
+                        }
+                    }
+
+                    if (wasCurrent) {
+                        onDisconnected?.invoke()
+                    }
                 }
             }
         )
+
+        socket = newSocket
     }
 
     fun send(json: JSONObject): Boolean {
@@ -101,6 +139,7 @@ object ConnectionManager {
         url: String,
         name: String = "Video"
     ): Boolean {
+
         val message = JSONObject().apply {
             put("type", "playback")
             put("url", url)
@@ -111,6 +150,7 @@ object ConnectionManager {
     }
 
     fun sendCommand(command: String): Boolean {
+
         val message = JSONObject().apply {
             put("type", "remote-command")
             put("command", command)
@@ -128,15 +168,18 @@ object ConnectionManager {
 
     @Synchronized
     fun disconnect() {
+
+        val oldSocket = socket
+
+        socket = null
         connected = false
         currentRoom = null
 
-        socket?.close(1000, "Desconectado")
-        socket = null
+        oldSocket?.close(1000, "Desconectado")
     }
 
+    @Synchronized
     fun getCurrentRoom(): String? {
         return currentRoom
     }
 }
-
