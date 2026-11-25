@@ -1,4 +1,3 @@
-
 package com.screencast.app
 
 import android.app.Activity
@@ -11,6 +10,8 @@ import android.widget.*
 import com.google.zxing.BarcodeFormat
 import com.google.zxing.qrcode.QRCodeWriter
 import org.json.JSONObject
+import org.webrtc.EglBase
+import org.webrtc.SurfaceViewRenderer
 import org.webrtc.VideoTrack
 import java.security.SecureRandom
 
@@ -21,16 +22,26 @@ class TVActivity : Activity() {
     private lateinit var video: VideoView
     private lateinit var qrImage: ImageView
     private lateinit var codeText: TextView
+    private lateinit var codeLabel: TextView
+    private lateinit var titleText: TextView
+    private lateinit var subtitleText: TextView
     private lateinit var screen: LinearLayout
+
+    private lateinit var eglBase: EglBase
+    private lateinit var surfaceViewRenderer: SurfaceViewRenderer
+    private var currentVideoTrack: VideoTrack? = null
+    private var rendererInitialized = false
 
     private lateinit var webRTC: WebRTCManager
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
+        eglBase = EglBase.create()
         roomCode = (100000 + SecureRandom().nextInt(900000)).toString()
 
         createInterface()
+        initSurfaceRenderer()
         generateQR()
         initializeWebRTC()
         connectRoom()
@@ -45,14 +56,14 @@ class TVActivity : Activity() {
             setBackgroundColor(Color.rgb(7, 17, 31))
         }
 
-        val title = TextView(this).apply {
+        titleText = TextView(this).apply {
             text = "ScreenCast TV"
             textSize = 34f
             setTextColor(Color.WHITE)
             gravity = Gravity.CENTER
         }
 
-        val subtitle = TextView(this).apply {
+        subtitleText = TextView(this).apply {
             text = "Conectá tu teléfono para comenzar"
             textSize = 18f
             setTextColor(Color.LTGRAY)
@@ -62,6 +73,13 @@ class TVActivity : Activity() {
         qrImage = ImageView(this).apply {
             adjustViewBounds = true
             scaleType = ImageView.ScaleType.FIT_CENTER
+        }
+
+        codeLabel = TextView(this).apply {
+            text = "CÓDIGO DE CONEXIÓN"
+            textSize = 16f
+            setTextColor(Color.LTGRAY)
+            gravity = Gravity.CENTER
         }
 
         codeText = TextView(this).apply {
@@ -78,13 +96,17 @@ class TVActivity : Activity() {
             gravity = Gravity.CENTER
         }
 
+        surfaceViewRenderer = SurfaceViewRenderer(this).apply {
+            visibility = View.GONE
+        }
+
         video = VideoView(this).apply {
             visibility = View.GONE
             setBackgroundColor(Color.BLACK)
         }
 
-        screen.addView(title)
-        screen.addView(subtitle)
+        screen.addView(titleText)
+        screen.addView(subtitleText)
 
         screen.addView(
             qrImage,
@@ -94,28 +116,64 @@ class TVActivity : Activity() {
             }
         )
 
-        screen.addView(
-            TextView(this).apply {
-                text = "CÓDIGO DE CONEXIÓN"
-                textSize = 16f
-                setTextColor(Color.LTGRAY)
-                gravity = Gravity.CENTER
-            }
-        )
-
+        screen.addView(codeLabel)
         screen.addView(codeText)
         screen.addView(status)
+
+        screen.addView(
+            surfaceViewRenderer,
+            LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                0,
+                1f
+            ).apply {
+                topMargin = 12
+            }
+        )
 
         screen.addView(
             video,
             LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
-                1,
+                0,
                 1f
-            )
+            ).apply {
+                topMargin = 12
+            }
         )
 
         setContentView(screen)
+    }
+
+    private fun initSurfaceRenderer() {
+        try {
+            surfaceViewRenderer.init(eglBase.eglBaseContext, null)
+            surfaceViewRenderer.setEnableHardwareScaler(true)
+            surfaceViewRenderer.setMirror(false)
+            rendererInitialized = true
+        } catch (e: Exception) {
+            rendererInitialized = false
+            status.text = "Error iniciando visor de pantalla: ${e.message}"
+        }
+    }
+
+    private fun showRemoteVideoTrack(track: VideoTrack) {
+        if (!rendererInitialized) return
+
+        currentVideoTrack?.removeSink(surfaceViewRenderer)
+        currentVideoTrack = track
+
+        video.stopPlayback()
+        video.visibility = View.GONE
+
+        titleText.visibility = View.GONE
+        subtitleText.visibility = View.GONE
+        qrImage.visibility = View.GONE
+        codeLabel.visibility = View.GONE
+        codeText.visibility = View.GONE
+
+        surfaceViewRenderer.visibility = View.VISIBLE
+        track.addSink(surfaceViewRenderer)
     }
 
     private fun initializeWebRTC() {
@@ -125,7 +183,8 @@ class TVActivity : Activity() {
             isSender = false,
             onRemoteVideo = { track: VideoTrack ->
                 runOnUiThread {
-                    status.text = "Señal de video recibida"
+                    status.text = "Duplicando pantalla"
+                    showRemoteVideoTrack(track)
                 }
             },
             onStatus = { message ->
@@ -245,7 +304,14 @@ class TVActivity : Activity() {
 
     private fun playVideo(url: String) {
 
+        currentVideoTrack?.removeSink(surfaceViewRenderer)
+        currentVideoTrack = null
+        surfaceViewRenderer.visibility = View.GONE
+
+        titleText.visibility = View.GONE
+        subtitleText.visibility = View.GONE
         qrImage.visibility = View.GONE
+        codeLabel.visibility = View.GONE
         codeText.visibility = View.GONE
         video.visibility = View.VISIBLE
 
@@ -287,9 +353,22 @@ class TVActivity : Activity() {
     }
 
     override fun onDestroy() {
+        currentVideoTrack?.removeSink(surfaceViewRenderer)
+        currentVideoTrack = null
+
+        if (rendererInitialized) {
+            surfaceViewRenderer.release()
+            rendererInitialized = false
+        }
+
         webRTC.close()
         ConnectionManager.disconnect()
         video.stopPlayback()
+
+        try {
+            eglBase.release()
+        } catch (_: Exception) {}
+
         super.onDestroy()
     }
 }
