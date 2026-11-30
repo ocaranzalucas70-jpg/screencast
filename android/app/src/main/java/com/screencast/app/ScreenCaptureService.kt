@@ -1,4 +1,3 @@
-
 package com.screencast.app
 
 import android.app.Notification
@@ -10,60 +9,47 @@ import android.content.pm.ServiceInfo
 import android.media.projection.MediaProjection
 import android.media.projection.MediaProjectionManager
 import android.os.Build
+import android.os.Handler
 import android.os.IBinder
+import android.os.Looper
 import android.util.Log
 import androidx.core.app.NotificationCompat
 
 class ScreenCaptureService : Service() {
 
     companion object {
-        const val ACTION_START =
-            "com.screencast.app.ACTION_START"
+        const val ACTION_START = "com.screencast.app.ACTION_START"
+        const val ACTION_STOP = "com.screencast.app.ACTION_STOP"
 
-        const val ACTION_STOP =
-            "com.screencast.app.ACTION_STOP"
-
-        const val EXTRA_RESULT_CODE =
-            "result_code"
-
-        const val EXTRA_RESULT_DATA =
-            "result_data"
+        const val EXTRA_RESULT_CODE = "result_code"
+        const val EXTRA_RESULT_DATA = "result_data"
 
         private const val CHANNEL_ID = "screencast_capture"
         private const val NOTIFICATION_ID = 1001
         private const val TAG = "ScreenCast"
+
+        var onProjectionReady: ((MediaProjection) -> Unit)? = null
+        var onProjectionStopped: (() -> Unit)? = null
     }
 
     private var mediaProjection: MediaProjection? = null
     private var isRunning = false
+    private val mainHandler = Handler(Looper.getMainLooper())
 
     override fun onCreate() {
         super.onCreate()
         createNotificationChannel()
     }
 
-    override fun onStartCommand(
-        intent: Intent?,
-        flags: Int,
-        startId: Int
-    ): Int {
-
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
-
-            ACTION_START -> {
-                startCapture(intent)
-            }
-
-            ACTION_STOP -> {
-                stopCapture()
-            }
+            ACTION_START -> startCapture(intent)
+            ACTION_STOP -> stopCapture()
         }
-
         return START_NOT_STICKY
     }
 
     private fun startCapture(intent: Intent) {
-
         if (isRunning) return
 
         val notification = createNotification()
@@ -81,11 +67,7 @@ class ScreenCaptureService : Service() {
             )
         }
 
-        val resultCode = intent.getIntExtra(
-            EXTRA_RESULT_CODE,
-            0
-        )
-
+        val resultCode = intent.getIntExtra(EXTRA_RESULT_CODE, 0)
         val resultData = getResultData(intent)
 
         if (resultData == null) {
@@ -95,31 +77,31 @@ class ScreenCaptureService : Service() {
         }
 
         try {
-            val manager = getSystemService(
-                MEDIA_PROJECTION_SERVICE
-            ) as MediaProjectionManager
+            val manager = getSystemService(MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
+            val projection = manager.getMediaProjection(resultCode, resultData)
 
-            mediaProjection = manager.getMediaProjection(
-                resultCode,
-                resultData
-            )
+            if (projection == null) {
+                Log.e(TAG, "MediaProjection devolvió null")
+                stopCapture()
+                return
+            }
 
-            mediaProjection?.registerCallback(
+            projection.registerCallback(
                 object : MediaProjection.Callback() {
                     override fun onStop() {
-                        stopCapture()
+                        mainHandler.post {
+                            stopCapture()
+                        }
                     }
                 },
-                android.os.Handler(mainLooper)
+                mainHandler
             )
 
+            mediaProjection = projection
             isRunning = true
 
             Log.d(TAG, "Captura de pantalla autorizada")
-
-            // Próximo paso:
-            // Crear VirtualDisplay y conectar WebRTC.
-
+            onProjectionReady?.invoke(projection)
         } catch (e: Exception) {
             Log.e(TAG, "Error iniciando captura", e)
             stopCapture()
@@ -128,19 +110,14 @@ class ScreenCaptureService : Service() {
 
     @Suppress("DEPRECATION")
     private fun getResultData(intent: Intent): Intent? {
-
-        return if (Build.VERSION.SDK_INT >= 33) {
-            intent.getParcelableExtra(
-                EXTRA_RESULT_DATA,
-                Intent::class.java
-            )
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            intent.getParcelableExtra(EXTRA_RESULT_DATA, Intent::class.java)
         } else {
             intent.getParcelableExtra(EXTRA_RESULT_DATA)
         }
     }
 
     private fun createNotification(): Notification {
-
         return NotificationCompat.Builder(this, CHANNEL_ID)
             .setContentTitle("ScreenCast")
             .setContentText("Transmisión de pantalla activa")
@@ -151,25 +128,18 @@ class ScreenCaptureService : Service() {
     }
 
     private fun createNotificationChannel() {
-
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-
             val channel = NotificationChannel(
                 CHANNEL_ID,
                 "Transmisión de pantalla",
                 NotificationManager.IMPORTANCE_LOW
             )
-
-            val manager = getSystemService(
-                NotificationManager::class.java
-            )
-
+            val manager = getSystemService(NotificationManager::class.java)
             manager.createNotificationChannel(channel)
         }
     }
 
     private fun stopCapture() {
-
         if (!isRunning && mediaProjection == null) {
             stopForeground(STOP_FOREGROUND_REMOVE)
             stopSelf()
@@ -177,6 +147,7 @@ class ScreenCaptureService : Service() {
         }
 
         isRunning = false
+        onProjectionStopped?.invoke()
 
         try {
             mediaProjection?.stop()
@@ -185,7 +156,6 @@ class ScreenCaptureService : Service() {
         }
 
         mediaProjection = null
-
         stopForeground(STOP_FOREGROUND_REMOVE)
         stopSelf()
 
