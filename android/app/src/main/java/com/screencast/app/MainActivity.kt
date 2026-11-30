@@ -7,6 +7,7 @@ import android.content.Intent
 import android.graphics.Color
 import android.media.projection.MediaProjectionManager
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.text.InputFilter
 import android.text.InputType
@@ -269,6 +270,7 @@ class MainActivity : ComponentActivity() {
                 connectionStatus.text = "Conexión perdida"
                 connectionStatus.setTextColor(Color.RED)
 
+                stopCaptureService()
                 webRTC?.close()
                 webRTC = null
             }
@@ -467,6 +469,30 @@ class MainActivity : ComponentActivity() {
         projectionLauncher.launch(permissionIntent)
     }
 
+    private fun startCaptureService(
+        resultCode: Int,
+        permissionData: Intent
+    ) {
+        val serviceIntent = Intent(this, ScreenCaptureService::class.java).apply {
+            action = ScreenCaptureService.ACTION_START
+            putExtra(ScreenCaptureService.EXTRA_RESULT_CODE, resultCode)
+            putExtra(ScreenCaptureService.EXTRA_RESULT_DATA, permissionData)
+        }
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            startForegroundService(serviceIntent)
+        } else {
+            startService(serviceIntent)
+        }
+    }
+
+    private fun stopCaptureService() {
+        val stopIntent = Intent(this, ScreenCaptureService::class.java).apply {
+            action = ScreenCaptureService.ACTION_STOP
+        }
+        startService(stopIntent)
+    }
+
     private fun startWebRTCScreenCapture(
         resultCode: Int,
         permissionData: Intent
@@ -481,6 +507,8 @@ class MainActivity : ComponentActivity() {
         }
 
         try {
+            startCaptureService(resultCode, permissionData)
+
             val metrics = DisplayMetrics()
             @Suppress("DEPRECATION")
             windowManager.defaultDisplay.getRealMetrics(metrics)
@@ -579,6 +607,8 @@ class MainActivity : ComponentActivity() {
 
     private fun stopScreenCapture() {
 
+        stopCaptureService()
+
         webRTC?.close()
         webRTC = null
 
@@ -591,6 +621,8 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun disconnectFromTV() {
+
+        stopCaptureService()
 
         webRTC?.close()
         webRTC = null
@@ -606,6 +638,8 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
+        stopCaptureService()
+
         webRTC?.close()
         webRTC = null
 
