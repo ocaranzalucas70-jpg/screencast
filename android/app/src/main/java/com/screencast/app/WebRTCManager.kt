@@ -84,10 +84,6 @@ class WebRTCManager(
         onStatus("Motor WebRTC iniciado")
     }
 
-    /**
-     * Prepara el DataChannel y dispara la negociación SDP si todavía no se inició,
-     * permitiendo transferir archivos sin tener activa la duplicación de pantalla.
-     */
     fun ensureDataChannelReady() {
         if (!initialized) {
             initialize()
