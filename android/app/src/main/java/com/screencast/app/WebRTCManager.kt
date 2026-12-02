@@ -469,6 +469,9 @@ class WebRTCManager(
         if (!initialized) initialize()
 
         try {
+            val safeWidth = (width and 1.inv()).coerceAtLeast(2)
+            val safeHeight = (height and 1.inv()).coerceAtLeast(2)
+
             val capturer = ScreenCapturerAndroid(
                 permissionData,
                 object : MediaProjection.Callback() {
@@ -495,8 +498,8 @@ class WebRTCManager(
             )
 
             capturer.startCapture(
-                width,
-                height,
+                safeWidth,
+                safeHeight,
                 30
             )
 
