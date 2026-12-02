@@ -4,7 +4,9 @@ import android.app.Activity
 import android.app.AlertDialog
 import android.content.ActivityNotFoundException
 import android.content.Intent
+import android.graphics.Bitmap
 import android.graphics.Color
+import android.graphics.drawable.GradientDrawable
 import android.media.projection.MediaProjectionManager
 import android.net.Uri
 import android.os.Build
@@ -18,6 +20,8 @@ import android.view.ViewGroup
 import android.widget.*
 import androidx.activity.ComponentActivity
 import androidx.activity.result.contract.ActivityResultContracts
+import com.google.zxing.BarcodeFormat
+import com.journeyapps.barcodescanner.BarcodeEncoder
 import com.journeyapps.barcodescanner.ScanContract
 import com.journeyapps.barcodescanner.ScanOptions
 import org.json.JSONObject
@@ -25,6 +29,7 @@ import org.webrtc.EglBase
 import org.webrtc.RendererCommon
 import org.webrtc.SurfaceViewRenderer
 import org.webrtc.VideoTrack
+import kotlin.random.Random
 
 class MainActivity : ComponentActivity() {
 
@@ -34,13 +39,18 @@ class MainActivity : ComponentActivity() {
 
     private lateinit var mainPanel: ScrollView
     private lateinit var transmitSection: LinearLayout
-    private lateinit var receiveSection: LinearLayout
+    private lateinit var receiveMenuSection: LinearLayout
+    private lateinit var receiveCodeText: TextView
+    private lateinit var receiveQrImage: ImageView
+
+    private lateinit var videoViewerOverlay: LinearLayout
     private lateinit var remoteVideoView: SurfaceViewRenderer
     private var remoteEglBase: EglBase? = null
     private var currentRemoteTrack: VideoTrack? = null
 
     private var webRTC: WebRTCManager? = null
     private var isReceiveMode = false
+    private var receiveRoomCode: String = ""
 
     private val folderPicker =
         registerForActivityResult(
@@ -66,6 +76,7 @@ class MainActivity : ComponentActivity() {
                             "Carpeta ScreenCast creada",
                             Toast.LENGTH_LONG
                         ).show()
+                        connectionStatus.text = "Carpeta ScreenCast preparada"
                     } else {
                         Toast.makeText(
                             this,
@@ -144,7 +155,7 @@ class MainActivity : ComponentActivity() {
 
         val layout = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER
+            gravity = Gravity.CENTER_HORIZONTAL
             setPadding(24, 25, 24, 25)
         }
 
@@ -169,17 +180,6 @@ class MainActivity : ComponentActivity() {
             gravity = Gravity.CENTER
         }
 
-        roomInput = EditText(this).apply {
-            hint = "Código de 6 dígitos"
-            inputType = InputType.TYPE_CLASS_NUMBER
-            textSize = 20f
-            gravity = Gravity.CENTER
-            setSingleLine(true)
-            filters = arrayOf(InputFilter.LengthFilter(6))
-            setTextColor(Color.WHITE)
-            setHintTextColor(Color.GRAY)
-        }
-
         layout.addView(title)
         layout.addView(subtitle)
 
@@ -189,17 +189,7 @@ class MainActivity : ComponentActivity() {
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT
             ).apply {
-                topMargin = 20
-            }
-        )
-
-        layout.addView(
-            roomInput,
-            LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT
-            ).apply {
-                topMargin = 10
+                topMargin = 16
             }
         )
 
@@ -209,13 +199,13 @@ class MainActivity : ComponentActivity() {
         }
 
         val btnModoTransmitir = Button(this).apply {
-            text = "MODO TRANSMITIR"
+            text = "TRANSMITIR"
             textSize = 13f
             setOnClickListener { showTransmitMode() }
         }
 
         val btnModoRecibir = Button(this).apply {
-            text = "MODO RECIBIR"
+            text = "RECIBIR"
             textSize = 13f
             setOnClickListener { showReceiveMode() }
         }
@@ -239,14 +229,36 @@ class MainActivity : ComponentActivity() {
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT
             ).apply {
-                topMargin = 12
-                bottomMargin = 8
+                topMargin = 14
+                bottomMargin = 10
             }
         )
 
+        // SECCIÓN TRANSMITIR
         transmitSection = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
         }
+
+        roomInput = EditText(this).apply {
+            hint = "Código de 6 dígitos"
+            inputType = InputType.TYPE_CLASS_NUMBER
+            textSize = 20f
+            gravity = Gravity.CENTER
+            setSingleLine(true)
+            filters = arrayOf(InputFilter.LengthFilter(6))
+            setTextColor(Color.WHITE)
+            setHintTextColor(Color.GRAY)
+        }
+
+        transmitSection.addView(
+            roomInput,
+            LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply {
+                bottomMargin = 8
+            }
+        )
 
         addButton(transmitSection, "ESCANEAR QR") {
             scanQRCode()
@@ -292,13 +304,116 @@ class MainActivity : ComponentActivity() {
             disconnectFromTV()
         }
 
+        // SECCIÓN RECIBIR (según tu diseño)
+        receiveMenuSection = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
+            visibility = View.GONE
+        }
+
+        val receiveCodeLabel = TextView(this).apply {
+            text = "Código de 6 dígitos"
+            textSize = 15f
+            setTextColor(Color.LTGRAY)
+            gravity = Gravity.CENTER
+        }
+
+        receiveCodeText = TextView(this).apply {
+            text = "------"
+            textSize = 22f
+            setTextColor(Color.WHITE)
+            gravity = Gravity.CENTER
+        }
+
+        val qrCard = FrameLayout(this).apply {
+            background = GradientDrawable().apply {
+                setColor(Color.rgb(220, 224, 230))
+                cornerRadius = 24f
+            }
+            setPadding(24, 24, 24, 24)
+        }
+
+        receiveQrImage = ImageView(this).apply {
+            scaleType = ImageView.ScaleType.FIT_CENTER
+        }
+
+        qrCard.addView(
+            receiveQrImage,
+            FrameLayout.LayoutParams(240, 240, Gravity.CENTER)
+        )
+
+        receiveMenuSection.addView(
+            receiveCodeLabel,
+            LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply {
+                topMargin = 4
+            }
+        )
+
+        receiveMenuSection.addView(
+            receiveCodeText,
+            LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply {
+                topMargin = 2
+                bottomMargin = 14
+            }
+        )
+
+        receiveMenuSection.addView(
+            qrCard,
+            LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply {
+                bottomMargin = 14
+            }
+        )
+
+        addStyledReceiveButton(receiveMenuSection, "1 · RECIBIR PANTALLA") {
+            openRemoteScreenViewer()
+        }
+
+        addStyledReceiveButton(receiveMenuSection, "2 · RECIBIR IPTV Y VIDEOS") {
+            openActivity(IPTVActivity::class.java)
+        }
+
+        addStyledReceiveButton(receiveMenuSection, "3 · ELEGIR CARPETA SCREENCAST") {
+            folderPicker.launch(null)
+        }
+
+        addStyledReceiveButton(receiveMenuSection, "4 · ENVIAR ARCHIVOS") {
+            chooseFile()
+        }
+
+        addStyledReceiveButton(receiveMenuSection, "5 · RECIBIR ARCHIVOS") {
+            openReceivedFolder()
+        }
+
+        addStyledReceiveButton(receiveMenuSection, "6 · RECIBIR CONTROL REMOTO") {
+            openActivity(RemoteActivity::class.java)
+        }
+
+        addStyledReceiveButton(receiveMenuSection, "7 · CONFIGURACIÓN") {
+            openActivity(SettingsActivity::class.java)
+        }
+
+        addStyledReceiveButton(receiveMenuSection, "GENERAR NUEVO CÓDIGO / QR") {
+            startReceiveRoom()
+        }
+
         layout.addView(transmitSection)
+        layout.addView(receiveMenuSection)
 
         mainPanel = ScrollView(this).apply {
             addView(layout)
         }
 
-        receiveSection = LinearLayout(this).apply {
+        // VISOR DE PANTALLA ENTRANTE (al tocar 1 · RECIBIR PANTALLA o recibir video)
+        videoViewerOverlay = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
             setPadding(16, 16, 16, 16)
@@ -306,9 +421,9 @@ class MainActivity : ComponentActivity() {
             visibility = View.GONE
         }
 
-        val receiveTitle = TextView(this).apply {
-            text = "PANTALLA RECEPTORA"
-            textSize = 18f
+        val viewerHeader = TextView(this).apply {
+            text = "PANTALLA RECIBIDA"
+            textSize = 17f
             setTextColor(Color.WHITE)
             gravity = Gravity.CENTER
         }
@@ -320,26 +435,29 @@ class MainActivity : ComponentActivity() {
             setZOrderMediaOverlay(true)
         }
 
-        val btnVolverTransmitir = Button(this).apply {
-            text = "VOLVER A TRANSMITIR"
+        val btnCerrarVisor = Button(this).apply {
+            text = "VOLVER AL MENÚ RECIBIR"
             textSize = 14f
-            setOnClickListener { showTransmitMode() }
+            setOnClickListener {
+                videoViewerOverlay.visibility = View.GONE
+                mainPanel.visibility = View.VISIBLE
+            }
         }
 
-        receiveSection.addView(receiveTitle)
-        receiveSection.addView(
+        videoViewerOverlay.addView(viewerHeader)
+        videoViewerOverlay.addView(
             remoteVideoView,
             LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 0,
                 1f
             ).apply {
-                topMargin = 12
-                bottomMargin = 12
+                topMargin = 10
+                bottomMargin = 10
             }
         )
-        receiveSection.addView(
-            btnVolverTransmitir,
+        videoViewerOverlay.addView(
+            btnCerrarVisor,
             LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT
@@ -354,7 +472,7 @@ class MainActivity : ComponentActivity() {
             )
         )
         rootContainer.addView(
-            receiveSection,
+            videoViewerOverlay,
             FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.MATCH_PARENT
@@ -366,19 +484,66 @@ class MainActivity : ComponentActivity() {
 
     private fun showTransmitMode() {
         isReceiveMode = false
-        detachRemoteVideo()
-        receiveSection.visibility = View.GONE
+        videoViewerOverlay.visibility = View.GONE
         mainPanel.visibility = View.VISIBLE
+        receiveMenuSection.visibility = View.GONE
+        transmitSection.visibility = View.VISIBLE
     }
 
     private fun showReceiveMode() {
         isReceiveMode = true
-        mainPanel.visibility = View.GONE
-        receiveSection.visibility = View.VISIBLE
+        videoViewerOverlay.visibility = View.GONE
+        mainPanel.visibility = View.VISIBLE
+        transmitSection.visibility = View.GONE
+        receiveMenuSection.visibility = View.VISIBLE
 
-        if (ConnectionManager.connected && webRTC == null) {
-            initializeWebRTC()
+        if (receiveRoomCode.isEmpty()) {
+            startReceiveRoom()
         }
+    }
+
+    private fun startReceiveRoom() {
+        stopCaptureService()
+        detachRemoteVideo()
+        webRTC?.close()
+        webRTC = null
+        ConnectionManager.disconnect()
+
+        receiveRoomCode = Random.nextInt(100000, 1000000).toString()
+        receiveCodeText.text = receiveRoomCode
+        renderQRCode("screencast://connect?room=$receiveRoomCode")
+
+        connectionStatus.text = "Esperando conexión en sala $receiveRoomCode..."
+        connectionStatus.setTextColor(Color.YELLOW)
+
+        ConnectionManager.connect(receiveRoomCode)
+    }
+
+    private fun renderQRCode(content: String) {
+        try {
+            val encoder = BarcodeEncoder()
+            val bitmap: Bitmap = encoder.encodeBitmap(
+                content,
+                BarcodeFormat.QR_CODE,
+                400,
+                400
+            )
+            receiveQrImage.setImageBitmap(bitmap)
+        } catch (e: Exception) {
+            connectionStatus.text = "Error generando QR: ${e.message}"
+        }
+    }
+
+    private fun openRemoteScreenViewer() {
+        if (!ConnectionManager.connected) {
+            Toast.makeText(
+                this,
+                "Esperando que un dispositivo escanee el QR o ingrese el código",
+                Toast.LENGTH_SHORT
+            ).show()
+        }
+        mainPanel.visibility = View.GONE
+        videoViewerOverlay.visibility = View.VISIBLE
     }
 
     private fun attachRemoteVideo(track: VideoTrack) {
@@ -414,7 +579,11 @@ class MainActivity : ComponentActivity() {
 
         ConnectionManager.onConnected = {
             runOnUiThread {
-                connectionStatus.text = "Conectado"
+                connectionStatus.text = if (isReceiveMode) {
+                    "Listo para recibir · Sala $receiveRoomCode"
+                } else {
+                    "Conectado"
+                }
                 connectionStatus.setTextColor(Color.GREEN)
 
                 initializeWebRTC()
@@ -457,10 +626,11 @@ class MainActivity : ComponentActivity() {
                 isSender = !isReceiveMode,
                 onRemoteVideo = { track ->
                     runOnUiThread {
-                        showReceiveMode()
                         attachRemoteVideo(track)
+                        mainPanel.visibility = View.GONE
+                        videoViewerOverlay.visibility = View.VISIBLE
                         connectionStatus.text =
-                            "Video remoto recibido"
+                            "Recibiendo pantalla"
                     }
                 },
                 onStatus = { message ->
@@ -507,6 +677,8 @@ class MainActivity : ComponentActivity() {
 
             "peer-disconnected" -> {
                 detachRemoteVideo()
+                videoViewerOverlay.visibility = View.GONE
+                mainPanel.visibility = View.VISIBLE
                 connectionStatus.text =
                     "Dispositivo desconectado"
             }
@@ -559,6 +731,7 @@ class MainActivity : ComponentActivity() {
             val code = uri.getQueryParameter("room") ?: return
 
             if (code.length == 6 && code.all { it.isDigit() }) {
+                showTransmitMode()
                 roomInput.setText(code)
                 connectToTV()
             }
@@ -607,6 +780,37 @@ class MainActivity : ComponentActivity() {
                 ViewGroup.LayoutParams.WRAP_CONTENT
             ).apply {
                 topMargin = 7
+            }
+        )
+    }
+
+    private fun addStyledReceiveButton(
+        layout: LinearLayout,
+        text: String,
+        action: () -> Unit
+    ) {
+
+        val button = Button(this).apply {
+            this.text = text
+            textSize = 14f
+            setTextColor(Color.BLACK)
+            background = GradientDrawable().apply {
+                setColor(Color.rgb(220, 224, 230))
+                cornerRadius = 14f
+            }
+            setPadding(16, 20, 16, 20)
+            setOnClickListener {
+                action()
+            }
+        }
+
+        layout.addView(
+            button,
+            LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply {
+                topMargin = 10
             }
         )
     }
