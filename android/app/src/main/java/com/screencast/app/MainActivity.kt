@@ -513,17 +513,24 @@ class MainActivity : ComponentActivity() {
             @Suppress("DEPRECATION")
             windowManager.defaultDisplay.getRealMetrics(metrics)
 
-            val width = metrics.widthPixels.coerceAtLeast(2)
-            val height = metrics.heightPixels.coerceAtLeast(2)
+            val width = (metrics.widthPixels and 1.inv()).coerceAtLeast(2)
+            val height = (metrics.heightPixels and 1.inv()).coerceAtLeast(2)
 
-            manager.startScreenCapture(
-                resultCode,
-                permissionData,
-                width,
-                height
-            )
+            connectionStatus.postDelayed({
+                try {
+                    manager.startScreenCapture(
+                        resultCode,
+                        permissionData,
+                        width,
+                        height
+                    )
 
-            manager.createOffer()
+                    manager.createOffer()
+                } catch (e: Exception) {
+                    connectionStatus.text =
+                        "Error iniciando transmisión: ${e.message}"
+                }
+            }, 300)
 
         } catch (e: Exception) {
             connectionStatus.text =
