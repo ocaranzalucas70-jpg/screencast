@@ -13,6 +13,7 @@ import android.text.InputFilter
 import android.text.InputType
 import android.util.DisplayMetrics
 import android.view.Gravity
+import android.view.View
 import android.view.ViewGroup
 import android.widget.*
 import androidx.activity.ComponentActivity
@@ -20,6 +21,10 @@ import androidx.activity.result.contract.ActivityResultContracts
 import com.journeyapps.barcodescanner.ScanContract
 import com.journeyapps.barcodescanner.ScanOptions
 import org.json.JSONObject
+import org.webrtc.EglBase
+import org.webrtc.RendererCommon
+import org.webrtc.SurfaceViewRenderer
+import org.webrtc.VideoTrack
 
 class MainActivity : ComponentActivity() {
 
@@ -27,7 +32,15 @@ class MainActivity : ComponentActivity() {
     private lateinit var roomInput: EditText
     private lateinit var connectionStatus: TextView
 
+    private lateinit var mainPanel: ScrollView
+    private lateinit var transmitSection: LinearLayout
+    private lateinit var receiveSection: LinearLayout
+    private lateinit var remoteVideoView: SurfaceViewRenderer
+    private var remoteEglBase: EglBase? = null
+    private var currentRemoteTrack: VideoTrack? = null
+
     private var webRTC: WebRTCManager? = null
+    private var isReceiveMode = false
 
     private val folderPicker =
         registerForActivityResult(
@@ -125,11 +138,14 @@ class MainActivity : ComponentActivity() {
 
     private fun createInterface() {
 
+        val rootContainer = FrameLayout(this).apply {
+            setBackgroundColor(Color.rgb(7, 17, 31))
+        }
+
         val layout = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
             setPadding(24, 25, 24, 25)
-            setBackgroundColor(Color.rgb(7, 17, 31))
         }
 
         val title = TextView(this).apply {
@@ -187,55 +203,195 @@ class MainActivity : ComponentActivity() {
             }
         )
 
-        addButton(layout, "ESCANEAR QR") {
+        val modeRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+        }
+
+        val btnModoTransmitir = Button(this).apply {
+            text = "MODO TRANSMITIR"
+            textSize = 13f
+            setOnClickListener { showTransmitMode() }
+        }
+
+        val btnModoRecibir = Button(this).apply {
+            text = "MODO RECIBIR"
+            textSize = 13f
+            setOnClickListener { showReceiveMode() }
+        }
+
+        modeRow.addView(
+            btnModoTransmitir,
+            LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+                rightMargin = 6
+            }
+        )
+        modeRow.addView(
+            btnModoRecibir,
+            LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+                leftMargin = 6
+            }
+        )
+
+        layout.addView(
+            modeRow,
+            LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply {
+                topMargin = 12
+                bottomMargin = 8
+            }
+        )
+
+        transmitSection = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+        }
+
+        addButton(transmitSection, "ESCANEAR QR") {
             scanQRCode()
         }
 
-        addButton(layout, "CONECTAR CON MI TV") {
+        addButton(transmitSection, "CONECTAR CON MI TV") {
             connectToTV()
         }
 
-        addButton(layout, "1 · DUPLICAR PANTALLA") {
+        addButton(transmitSection, "1 · DUPLICAR PANTALLA") {
             startScreenCapture()
         }
 
-        addButton(layout, "2 · IPTV Y VIDEOS") {
+        addButton(transmitSection, "2 · IPTV Y VIDEOS") {
             openActivity(IPTVActivity::class.java)
         }
 
-        addButton(layout, "ELEGIR CARPETA SCREENCAST") {
+        addButton(transmitSection, "ELEGIR CARPETA SCREENCAST") {
             folderPicker.launch(null)
         }
 
-        addButton(layout, "3 · ENVIAR ARCHIVOS") {
+        addButton(transmitSection, "3 · ENVIAR ARCHIVOS") {
             chooseFile()
         }
 
-        addButton(layout, "4 · ARCHIVOS RECIBIDOS") {
+        addButton(transmitSection, "4 · ARCHIVOS RECIBIDOS") {
             openReceivedFolder()
         }
 
-        addButton(layout, "5 · CONTROL REMOTO") {
+        addButton(transmitSection, "5 · CONTROL REMOTO") {
             openActivity(RemoteActivity::class.java)
         }
 
-        addButton(layout, "6 · CONFIGURACIÓN") {
+        addButton(transmitSection, "6 · CONFIGURACIÓN") {
             openActivity(SettingsActivity::class.java)
         }
 
-        addButton(layout, "DETENER TRANSMISIÓN") {
+        addButton(transmitSection, "DETENER TRANSMISIÓN") {
             stopScreenCapture()
         }
 
-        addButton(layout, "DESCONECTAR TV") {
+        addButton(transmitSection, "DESCONECTAR TV") {
             disconnectFromTV()
         }
 
-        setContentView(
-            ScrollView(this).apply {
-                addView(layout)
+        layout.addView(transmitSection)
+
+        mainPanel = ScrollView(this).apply {
+            addView(layout)
+        }
+
+        receiveSection = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            setPadding(16, 16, 16, 16)
+            setBackgroundColor(Color.BLACK)
+            visibility = View.GONE
+        }
+
+        val receiveTitle = TextView(this).apply {
+            text = "PANTALLA RECEPTORA"
+            textSize = 18f
+            setTextColor(Color.WHITE)
+            gravity = Gravity.CENTER
+        }
+
+        remoteEglBase = EglBase.create()
+        remoteVideoView = SurfaceViewRenderer(this).apply {
+            init(remoteEglBase!!.eglBaseContext, null)
+            setScalingType(RendererCommon.ScalingType.SCALE_ASPECT_FIT)
+            setZOrderMediaOverlay(true)
+        }
+
+        val btnVolverTransmitir = Button(this).apply {
+            text = "VOLVER A TRANSMITIR"
+            textSize = 14f
+            setOnClickListener { showTransmitMode() }
+        }
+
+        receiveSection.addView(receiveTitle)
+        receiveSection.addView(
+            remoteVideoView,
+            LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                0,
+                1f
+            ).apply {
+                topMargin = 12
+                bottomMargin = 12
             }
         )
+        receiveSection.addView(
+            btnVolverTransmitir,
+            LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            )
+        )
+
+        rootContainer.addView(
+            mainPanel,
+            FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT
+            )
+        )
+        rootContainer.addView(
+            receiveSection,
+            FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT
+            )
+        )
+
+        setContentView(rootContainer)
+    }
+
+    private fun showTransmitMode() {
+        isReceiveMode = false
+        detachRemoteVideo()
+        receiveSection.visibility = View.GONE
+        mainPanel.visibility = View.VISIBLE
+    }
+
+    private fun showReceiveMode() {
+        isReceiveMode = true
+        mainPanel.visibility = View.GONE
+        receiveSection.visibility = View.VISIBLE
+
+        if (ConnectionManager.connected && webRTC == null) {
+            initializeWebRTC()
+        }
+    }
+
+    private fun attachRemoteVideo(track: VideoTrack) {
+        detachRemoteVideo()
+        currentRemoteTrack = track
+        track.addSink(remoteVideoView)
+    }
+
+    private fun detachRemoteVideo() {
+        try {
+            currentRemoteTrack?.removeSink(remoteVideoView)
+        } catch (_: Exception) {}
+        currentRemoteTrack = null
     }
 
     private fun checkStorageFolder() {
@@ -258,7 +414,7 @@ class MainActivity : ComponentActivity() {
 
         ConnectionManager.onConnected = {
             runOnUiThread {
-                connectionStatus.text = "Conectado a la TV"
+                connectionStatus.text = "Conectado"
                 connectionStatus.setTextColor(Color.GREEN)
 
                 initializeWebRTC()
@@ -271,6 +427,7 @@ class MainActivity : ComponentActivity() {
                 connectionStatus.setTextColor(Color.RED)
 
                 stopCaptureService()
+                detachRemoteVideo()
                 webRTC?.close()
                 webRTC = null
             }
@@ -297,9 +454,11 @@ class MainActivity : ComponentActivity() {
         try {
             val manager = WebRTCManager(
                 context = this,
-                isSender = true,
-                onRemoteVideo = {
+                isSender = !isReceiveMode,
+                onRemoteVideo = { track ->
                     runOnUiThread {
+                        showReceiveMode()
+                        attachRemoteVideo(track)
                         connectionStatus.text =
                             "Video remoto recibido"
                     }
@@ -343,12 +502,13 @@ class MainActivity : ComponentActivity() {
 
             "peer-joined" -> {
                 connectionStatus.text =
-                    "Televisor conectado"
+                    "Dispositivo conectado"
             }
 
             "peer-disconnected" -> {
+                detachRemoteVideo()
                 connectionStatus.text =
-                    "Televisor desconectado"
+                    "Dispositivo desconectado"
             }
         }
     }
@@ -357,7 +517,7 @@ class MainActivity : ComponentActivity() {
 
         val options = ScanOptions().apply {
             setDesiredBarcodeFormats(ScanOptions.QR_CODE)
-            setPrompt("Escaneá el código QR de tu TV")
+            setPrompt("Escaneá el código QR")
             setBeepEnabled(false)
             setOrientationLocked(false)
         }
@@ -455,7 +615,7 @@ class MainActivity : ComponentActivity() {
 
         if (!ConnectionManager.connected) {
             connectionStatus.text =
-                "Primero conectá el teléfono con la TV"
+                "Primero conectá el dispositivo"
             return
         }
 
@@ -542,7 +702,7 @@ class MainActivity : ComponentActivity() {
 
         if (webRTC == null || !ConnectionManager.connected) {
             connectionStatus.text =
-                "Primero conectá el teléfono con la TV"
+                "Primero conectá el dispositivo"
             return
         }
 
@@ -630,6 +790,7 @@ class MainActivity : ComponentActivity() {
     private fun disconnectFromTV() {
 
         stopCaptureService()
+        detachRemoteVideo()
 
         webRTC?.close()
         webRTC = null
@@ -646,6 +807,15 @@ class MainActivity : ComponentActivity() {
 
     override fun onDestroy() {
         stopCaptureService()
+        detachRemoteVideo()
+
+        try {
+            remoteVideoView.release()
+        } catch (_: Exception) {}
+
+        try {
+            remoteEglBase?.release()
+        } catch (_: Exception) {}
 
         webRTC?.close()
         webRTC = null
